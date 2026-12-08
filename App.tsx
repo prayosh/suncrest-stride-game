@@ -542,7 +542,9 @@ function createSimulation(startLevel: number, startScore: number): SimulationSta
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stepperRef = useRef<ReturnType<typeof createFixedStepper>>();
+  const stepperRef = useRef<ReturnType<typeof createFixedStepper> | undefined>(
+    undefined,
+  );
   const playerRenderersRef = useRef<Record<CharacterId, SpriteRenderer> | null>(
     null,
   );

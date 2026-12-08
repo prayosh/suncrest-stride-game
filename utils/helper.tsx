@@ -86,7 +86,7 @@ function getActiveTvScope(): HTMLElement | null {
  * with `tv.tsx` (`useTvFocusRover`, `useTvModalStack`, and `TvScrollArea`).
  */
 export function useOverlayFocusNavigation(
-  containerRef: RefObject<HTMLElement>,
+  containerRef: RefObject<HTMLElement | null>,
   autoFocus = true,
 ): void {
   useEffect(() => {
@@ -189,7 +189,7 @@ export function useOverlayFocusNavigation(
  * close the dialog on `START` screens, while keeping `cancel` / `close`
  * fallback listeners for engines without `closedby`.
  */
-export function useModalDialog(dialogRef: RefObject<HTMLDialogElement>): void {
+export function useModalDialog(dialogRef: RefObject<HTMLDialogElement | null>): void {
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -475,7 +475,7 @@ const getPointerPosition = (
  * @returns A mutable ref containing the current input snapshot.
  */
 export const useInput = (
-  canvasRef: RefObject<HTMLCanvasElement>,
+  canvasRef: RefObject<HTMLCanvasElement | null>,
   enabled = true,
   logicalSize?: LogicalSize,
 ): MutableRefObject<InputSnapshot> => {
