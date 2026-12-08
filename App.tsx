@@ -70,6 +70,7 @@ import {
   pruneWorldBehind,
   WorldEntities,
 } from './worldGen';
+import {OfflineIndicator, PWAInstallButton} from './PWAComponents';
 
 const BACKGROUND_MUSIC_URL = 'assets/audio/bgm_suncrest_adventure.mp3';
 
@@ -3006,22 +3007,25 @@ export default function App() {
           </div>
         </div>
 
-        {/* Top-Right Corner Exclusively Reserved for Persistent Game Menu Button */}
-        <button
-          type="button"
-          onClick={() => {
-            gameAudio.playCrispClick();
-            if (gameState.status === 'PLAYING') {
-              setIsGameMenuOpen((prev) => !prev);
-            } else {
-              setIsSettingsOpen((prev) => !prev);
-            }
-          }}
-          aria-label="Game Menu"
-          className="shrink-0 mr-0.5 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-b from-amber-400 to-amber-600 text-[#1F1814] font-black text-xs border border-amber-200 shadow hover:brightness-110 active:scale-95 transition">
-          <Menu size={15} />
-          <span>Menu</span>
-        </button>
+        {/* Top-Right Controls: PWA Install (auto-hides in standalone) + Persistent Game Menu Button */}
+        <div className="shrink-0 flex items-center gap-1.5 mr-0.5">
+          <PWAInstallButton variant="header" />
+          <button
+            type="button"
+            onClick={() => {
+              gameAudio.playCrispClick();
+              if (gameState.status === 'PLAYING') {
+                setIsGameMenuOpen((prev) => !prev);
+              } else {
+                setIsSettingsOpen((prev) => !prev);
+              }
+            }}
+            aria-label="Game Menu"
+            className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-b from-amber-400 to-amber-600 text-[#1F1814] font-black text-xs border border-amber-200 shadow hover:brightness-110 active:scale-95 transition">
+            <Menu size={15} />
+            <span>Menu</span>
+          </button>
+        </div>
       </header>
 
       {/* PLAYABLE 16:9 LANDSCAPE CANVAS AREA */}
@@ -3173,6 +3177,8 @@ export default function App() {
                   <span>How to Play</span>
                 </button>
               </div>
+
+              <PWAInstallButton variant="menu" />
             </div>
           </MenuOverlay>
         )}
@@ -3607,6 +3613,8 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <OfflineIndicator />
     </div>
   );
 }
