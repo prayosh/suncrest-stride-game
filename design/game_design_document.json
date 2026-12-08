@@ -1,0 +1,117 @@
+{
+  "title": "Suncrest Stride",
+  "language": [
+    "en"
+  ],
+  "hook": "Leap, hurl discs, survive endlessly",
+  "game_overview": "Sprint, leap, and hurl energy discs across shifting sunlit ruins, dodging hazards and defeating foes in a vibrant endless 2D action platformer.",
+  "artstyle": "cartoon",
+  "genre": "platformer",
+  "winning_condition": "Endless high-score challenge: travel as far as possible, collect glowing gems, defeat foes, and beat your personal best score and distance.",
+  "losing_condition": "The run ends when the adventurer loses all 3 hearts from enemy hits, enemy hazards, or falling into a bottomless gap.",
+  "player_mode": "single_player",
+  "supported_orientations": [
+    "landscape"
+  ],
+  "input_methods": [
+    "touch",
+    "mouse",
+    "keyboard",
+    "dpad"
+  ],
+  "score_options": {
+    "score_type": "points",
+    "score_order": "higher_is_better"
+  },
+  "low_end_device_support": true,
+  "mobile_playable": true,
+  "tv_playable": true,
+  "content_descriptors": [
+    "violence"
+  ],
+  "controls": [
+    {
+      "input": "A / D / Left / Right Arrow / Gamepad Stick / Touch: Left-thumb floating stick (analog)",
+      "action": "Move the adventurer left and right across ground stretches and platforms."
+    },
+    {
+      "input": "W / Up Arrow / Spacebar / Gamepad A / Touch: Right-thumb Jump (hold)",
+      "action": "Jump into the air; hold briefly for higher arcs over gaps and foes."
+    },
+    {
+      "input": "J / K / F / Shift / Gamepad X / Touch: Right-thumb Throw (tap)",
+      "action": "Throw a forward energy disc projectile to defeat enemies and clear hazards."
+    },
+    {
+      "input": "P / Escape / Gamepad Start / Pause Button",
+      "action": "Pause or resume the run and toggle sound effects mute."
+    }
+  ],
+  "sections": [
+    {
+      "title": "Touch Controls Plan",
+      "content": "Left thumb uses a floating analog stick along the horizontal axis for crisp left/right running. Right thumb has one held Jump button (for variable jump height) and one momentary Throw tap button for firing energy discs, keeping controls compact and clear of the HUD while keyboard and gamepad remain active.",
+      "summary": "Left-thumb analog stick with right-thumb Jump hold and Throw tap."
+    },
+    {
+      "title": "Design Pillars",
+      "content": "1. Crisp Platforming Feel: Responsive air control, solid all-sided platform collisions, and variable jump arcs. 2. Expressive Combat Choice: Stomp patrol creatures or snipe ranged foes with energy discs. 3. Vibrant Readability: Sunlit illustrative worlds where hazards and collectibles pop immediately. 4. Endless Replayability: Fresh, fair procedural terrain every single run.",
+      "summary": "Agile platforming, readable action, and fresh procedural variety."
+    },
+    {
+      "title": "Core Loop",
+      "content": "Start from the sunlit ruins -> Run and jump across multi-height steady, moving, and crumbling platforms -> Collect glowing gem arcs along safe and risky routes -> Defeat patrol and ranged enemies via stomps or thrown energy discs -> Escalate terrain variety and challenge as distance grows -> Upon losing all 3 hearts, view the Game Over summary (score, gems, distance, best score) and launch an instant fresh replay.",
+      "summary": "Advance, leap dynamic terrain, defeat foes, collect gems, and beat best scores."
+    },
+    {
+      "title": "Core Mechanics",
+      "content": "1. Solid Multi-Level Collisions: Full AABB separation on all four sides of platforms—landing smoothly on top, blocking lateral runs against walls, and halting upward jumps cleanly when bumping the underside of an upper ledge. 2. Dynamic Platform Types: Steady stone/earth ledges; horizontally sliding stone platforms carrying the player seamlessly; vertically lifting and lowering platforms; and fragile crumbling platforms that tremor with dust for 0.55s when stepped on before breaking apart. 3. Energy Discs & Stomping: Press Throw to hurl a fast, glowing cyan energy disc forward (with a short cooldown) that defeats patrol creatures, ranged foes, and destroys incoming hazards; or land directly on top of patrol and ranged enemies to bounce upward and defeat them. 4. Health & Recovery: Start with 3 hearts; taking damage grants brief invulnerability frames and knockback, while falling into a chasm costs a heart and respawns safely on the nearest solid ledge if hearts remain (or ends the run on the last heart).",
+      "summary": "All-sided solid platforming, four platform types, energy discs, and stomp combat."
+    },
+    {
+      "title": "Movement & Scrolling Alignment",
+      "content": "Scrolling Axis: Horizontal (left-to-right endless progression). Asset Orientation: All playable characters, enemies, and projectiles face right (3 o'clock) by default and flip horizontally when facing left. Movement Physics: Classic 2D gravity-based platforming with snappy horizontal acceleration, crisp deceleration, variable jump height on release, coyote time (0.1s), and jump buffering (0.12s). Left Boundary Clamp: The player can move freely left and right across the active viewport, but is firmly prevented from walking past the left edge of the camera view. Camera Behavior: Forward-advancing smooth camera that tracks the player's rightmost progress with a forward-looking offset so upcoming platforms, gaps, and enemies are always clearly visible.",
+      "summary": "Horizontal left-to-right scrolling with left-edge clamping and forward camera look."
+    },
+    {
+      "title": "Visual Hierarchy & Layering",
+      "content": "Layer Separation: Multi-layered daytime parallax background (bright cerulean sky with drifting clouds, soft desaturated distant hills, and muted mid-ground trees and ancient stone arches) with zero collision. Playfield Foreground: Rich terracotta/moss-topped stone platforms, vibrant selectable adventurer silhouettes, glowing cyan/amber gems, and distinct warm-crimson enemy accents. Hazard Affordance: All hostile projectiles and ranged wind-ups glow bright fiery orange-red with distinct pulsing outlines so threats read instantly against the daytime scenery. HUD Integration: Compact top bar displaying hearts, score, gems, distance, best score, mute toggle, settings/pause button without obstructing the playfield. Strict Landscape Mode: Playable action always renders in a wide 16:9 landscape frame on both mobile and desktop; opening or rotating into Portrait orientation pauses and hides gameplay behind a clean Rotate Device to Landscape overlay until rotated sideways, and supported mobile browsers request landscape orientation lock on start.",
+      "summary": "Layered daytime parallax backdrop strictly framed in 16:9 landscape."
+    },
+    {
+      "title": "Characters & Enemies",
+      "content": "Selectable Player 1 — Suncrest Adventurer: Nimble explorer in teal scarf, cobalt tunic, leather boots, and golden-cyan wrist bracer. Selectable Player 2 — Suncrest Ranger: Athletic female explorer with auburn braided hair, coral-magenta scarf, ivory-and-plum belted tunic, warm-tan boots, and luminous amber-gold bracer. Both adventurers animate across idle, run, jump, fall, projectile throw, and hurt states, can be switched anytime from Settings or the Start Menu with live visual previews, and save the player's chosen preference automatically. Enemy 1 — Patrol Beetle (Ground & Ledge Walker): Armored crimson-and-slate beetle patrolling back and forth across ground stretches and upper stone ledges, turning cleanly at edges and walls; defeated by stomping from above or one energy disc. Enemy 2 — Ember Sentinel (Ranged Turret/Foe): Ancient hooded ruin sprite perched on elevated ledges and ground outcrops that performs a clear 0.8s glowing orange charge wind-up before launching slow-to-medium fire sparks or rolling stone boulders toward the player; defeatable with thrown energy discs or a well-timed stomp.",
+      "summary": "Two selectable sunlit adventurers facing patrolling beetles and ranged ruin sentinels."
+    },
+    {
+      "title": "Collectibles & Procedural Generation",
+      "content": "Collectibles: Faceted glowing gems placed along jump parabolas, risky upper ledges, and above moving or crumbling platforms to reward bold platforming (+50 score and +1 gem each, plus enemy defeat bonuses and distance score). Fresh Procedural Runs: Every new game seeds a fresh chunk-based level generator that assembles ground stretches, chasm leaps, multi-tier upper platforms, horizontal/vertical movers, crumbling ledges, gem trails, and enemy placements. Every gap width and height delta is strictly validated against the player's horizontal jump reach and apex height so every single jump is 100% reachable, while gradually introducing denser dynamic platforms and ranged foes as distance increases.",
+      "summary": "Glowing gem trails and freshly generated reachable layouts every run."
+    },
+    {
+      "title": "Fairness Tools",
+      "content": "Ranged enemies display a bright 0.8s charging aura and pullback animation before firing. Crumbling platforms shake visibly and shed pebbles for 0.55s before collapsing. Generous 0.1s coyote time, 0.12s jump input buffer, and 1.2s post-hit invulnerability frames ensure every hit feels fair.",
+      "summary": "Telegraphed attacks, crumbling tremors, coyote time, and brief invulnerability."
+    },
+    {
+      "title": "Juice & Game Feel",
+      "content": "Anticipation Juice: Squash-and-stretch on jump takeoff/landing and throwing arm follow-through. State Change Juice: Luminous cyan trail behind thrown energy discs, crumbling stone dust clouds, and gentle pulsing glow on collectible gems. Impact Juice: Micro hit-stop and subtle screen shake on enemy knockouts and player damage, sparkling burst particles on gem collection, and optional crisp procedural Web Audio SFX (jump, disc throw, gem chime, enemy defeat, hit, game over) with a one-tap mute button.",
+      "summary": "Squash-and-stretch motion, particle trails, hit-stop, and Web Audio SFX."
+    },
+    {
+      "title": "Social Mechanics & Audience",
+      "content": "Designed for casual and classic action-platformer fans seeking quick, replayable runs. Tracks persistent local Best Score and Best Distance across sessions.",
+      "summary": "Broad-appeal single-player arcade action with persistent personal bests."
+    },
+    {
+      "title": "Accessibility",
+      "content": "Distinct silhouette and color separation for hazards, platforms, and gems; visual telegraphing paired with audio cues so the game plays fully muted; seamless switching between keyboard, touch, and gamepad; clear landscape rotation prompt on portrait screens.",
+      "summary": "High-contrast visual cues, mute toggle, and responsive multi-input support."
+    },
+    {
+      "title": "Structural Integrity",
+      "content": "Flow: Strict Landscape Orientation Guard (pauses/hides behind Rotate Device to Landscape overlay in Portrait; requests landscape lock on start) -> Vibrant Start Screen (Title, Character Select preview cards, Best Score, Play button, Settings/Sound controls) -> Active Endless Gameplay (16:9 Landscape HUD with Hearts, Score, Gems, Distance, Best, Mute, Pause/Settings) -> Pause & Settings Overlay (Resume, Character Select switcher with visual previews, Sound Mute, Restart) -> Game Over Summary (Final Score, Gems Collected, Distance Traveled, Best Score, Instant Replay).",
+      "summary": "Complete start screen, character select in menu/settings, portrait guard, and game-over summary."
+    }
+  ]
+}
