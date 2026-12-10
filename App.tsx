@@ -3,7 +3,7 @@
 import {
   HelpCircle,
   Home,
-  Menu,
+  Pause,
   Play,
   RotateCw,
   Settings,
@@ -47,7 +47,6 @@ import {
   gameAudio,
   GameState,
   MenuOverlay,
-  prepareCanvas,
   useAssets,
   useAutoFocus,
   useInput,
@@ -65,12 +64,12 @@ import {
   EnergyDisc,
   extendWorldAhead,
   FloatingText,
+  MuzzleFlash,
   Particle,
   Platform,
   pruneWorldBehind,
   WorldEntities,
 } from './worldGen';
-import {OfflineIndicator, PWAInstallButton} from './PWAComponents';
 
 const BACKGROUND_MUSIC_URL = 'assets/audio/bgm_suncrest_adventure.mp3';
 
@@ -90,20 +89,35 @@ const ASSETS_MANIFEST: Record<string, string> = {
   player_ranger_jump: 'assets/images/player_ranger_jump.png',
   player_ranger_shoot: 'assets/images/player_ranger_shoot.png',
   player_ranger_hurt: 'assets/images/player_ranger_hurt.png',
+  player_aurora_idle: 'assets/images/player_aurora_idle.png',
+  player_aurora_walk: 'assets/images/player_aurora_walk.png',
+  player_aurora_run: 'assets/images/player_aurora_run.png',
+  player_aurora_jump: 'assets/images/player_aurora_jump.png',
+  player_aurora_shoot: 'assets/images/player_aurora_shoot.png',
+  player_aurora_kick: 'assets/images/player_aurora_kick.png',
+  player_aurora_hurt: 'assets/images/player_aurora_hurt.png',
   enemy_beetle: 'assets/images/enemy_patrol_beetle.png',
   sentinel_idle: 'assets/images/enemy_ember_sentinel_idle.png',
   sentinel_shoot: 'assets/images/enemy_ember_sentinel_shoot.png',
   sentinel_hurt: 'assets/images/enemy_ember_sentinel_hurt.png',
+  witch_idle: 'assets/images/enemy_hex_witch_idle.png',
+  witch_walk: 'assets/images/enemy_hex_witch_walk.png',
+  witch_shoot: 'assets/images/enemy_hex_witch_shoot.png',
+  witch_hurt: 'assets/images/enemy_hex_witch_hurt.png',
+  gale_bat_idle: 'assets/images/enemy_gale_bat_avian_idle.png',
+  gale_bat_fly: 'assets/images/enemy_gale_bat_bird_fly.png',
+  gale_bat_dive: 'assets/images/enemy_gale_bat_bird_dive.png',
   proj_disc: 'assets/images/proj_energy_disc.png',
   hazard_spark: 'assets/images/hazard_fire_spark.png',
   hazard_boulder: 'assets/images/hazard_rolling_boulder.png',
+  hazard_hex_orb: 'assets/images/hazard_hex_orb.png',
   item_gem: 'assets/images/item_glowing_gem.png',
   ui_heart: 'assets/images/ui_heart_full.png',
 };
 
 function createPlayerSpriteConfig(
-  prefix: 'player_adventurer' | 'player_ranger',
-  idleOverride?: Partial<SpriteActionConfig>,
+  prefix: 'player_adventurer' | 'player_ranger' | 'player_aurora',
+  overrides?: Partial<Record<string, Partial<SpriteActionConfig>>>,
 ): Record<string, SpriteActionConfig> {
   return {
     idle: {
@@ -113,7 +127,7 @@ function createPlayerSpriteConfig(
       frameHeight: 512,
       fps: 8,
       loop: true,
-      ...idleOverride,
+      ...overrides?.idle,
     },
     run: {
       imageUrl: `${prefix}_run`,
@@ -122,6 +136,7 @@ function createPlayerSpriteConfig(
       frameHeight: 512,
       fps: 16,
       loop: true,
+      ...overrides?.run,
     },
     jump: {
       imageUrl: `${prefix}_jump`,
@@ -131,6 +146,7 @@ function createPlayerSpriteConfig(
       frameHeight: 512,
       fps: 16,
       loop: false,
+      ...overrides?.jump,
     },
     fall: {
       imageUrl: `${prefix}_jump`,
@@ -140,6 +156,7 @@ function createPlayerSpriteConfig(
       frameHeight: 512,
       fps: 16,
       loop: false,
+      ...overrides?.fall,
     },
     shoot: {
       imageUrl: `${prefix}_shoot`,
@@ -148,6 +165,7 @@ function createPlayerSpriteConfig(
       frameHeight: 512,
       fps: 16,
       loop: false,
+      ...overrides?.shoot,
     },
     hurt: {
       imageUrl: `${prefix}_hurt`,
@@ -156,6 +174,7 @@ function createPlayerSpriteConfig(
       frameHeight: 512,
       fps: 8,
       loop: true,
+      ...overrides?.hurt,
     },
   };
 }
@@ -165,15 +184,80 @@ const PLAYER_SPRITE_CONFIGS: Record<
   Record<string, SpriteActionConfig>
 > = {
   adventurer: createPlayerSpriteConfig('player_adventurer'),
-  // player_ranger_idle.png contains turnaround frames across the strip;
-  // lock idle strictly to frame 1 (steady right-facing side profile) and
-  // animate with subtle procedural foot-anchored breathing.
+  // Regenerated player_ranger_idle.png still turns around across frames 1-15;
+  // lock idle to frame 0 (steady upright right-facing pose) with subtle breathing.
+  // Filter out the outlier wide-split frame 10 in player_ranger_jump.png so jump
+  // and fall flow smoothly like the boy adventurer.
   ranger: createPlayerSpriteConfig('player_ranger', {
-    startFrame: 1,
-    totalFrames: 1,
-    fps: 1,
-    loop: true,
+    idle: {
+      startFrame: 0,
+      totalFrames: 1,
+      fps: 1,
+      loop: true,
+    },
+    jump: {
+      frames: [3, 4, 5, 6, 7, 8],
+      totalFrames: 6,
+      fps: 16,
+      loop: false,
+    },
+    fall: {
+      frames: [9, 11, 12, 13, 14],
+      totalFrames: 5,
+      fps: 16,
+      loop: false,
+    },
   }),
+  // Visually inspected Aurora 7-action set:
+  // - idle frames 0-7 stay steadily upright with zero turnaround
+  // - jump frames 5-9 soar cleanly without ground-crouch lag; fall 9-13 descend smoothly
+  // - shoot frames 4-12 trigger crisp immediate pistol recoil
+  // - kick frames [0,1,6..13] deliver a snappy right-facing martial kick
+  aurora: {
+    ...createPlayerSpriteConfig('player_aurora', {
+      idle: {
+        frames: [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1],
+        totalFrames: 14,
+        fps: 8,
+        loop: true,
+      },
+      jump: {
+        frames: [5, 6, 7, 8, 9],
+        totalFrames: 5,
+        fps: 16,
+        loop: false,
+      },
+      fall: {
+        frames: [9, 10, 11, 12, 13],
+        totalFrames: 5,
+        fps: 16,
+        loop: false,
+      },
+      shoot: {
+        frames: [4, 5, 6, 7, 8, 9, 10, 11, 12],
+        totalFrames: 9,
+        fps: 16,
+        loop: false,
+      },
+    }),
+    walk: {
+      imageUrl: 'player_aurora_walk',
+      totalFrames: 16,
+      frameWidth: 512,
+      frameHeight: 512,
+      fps: 10,
+      loop: true,
+    },
+    kick: {
+      imageUrl: 'player_aurora_kick',
+      frames: [0, 1, 6, 7, 8, 9, 10, 11, 12, 13],
+      totalFrames: 10,
+      frameWidth: 512,
+      frameHeight: 512,
+      fps: 18,
+      loop: false,
+    },
+  },
 };
 
 const SENTINEL_SPRITE_CONFIG: Record<string, SpriteActionConfig> = {
@@ -203,6 +287,75 @@ const SENTINEL_SPRITE_CONFIG: Record<string, SpriteActionConfig> = {
   },
 };
 
+// Visually inspected Hex Witch: frames 8 and 12 in enemy_hex_witch_idle turn
+// her back to the camera, so lock idle to poised front-3/4 frames 0-7.
+const WITCH_SPRITE_CONFIG: Record<string, SpriteActionConfig> = {
+  idle: {
+    imageUrl: 'witch_idle',
+    frames: [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1],
+    totalFrames: 14,
+    frameWidth: 512,
+    frameHeight: 512,
+    fps: 8,
+    loop: true,
+  },
+  walk: {
+    imageUrl: 'witch_walk',
+    totalFrames: 16,
+    frameWidth: 512,
+    frameHeight: 512,
+    fps: 10,
+    loop: true,
+  },
+  shoot: {
+    imageUrl: 'witch_shoot',
+    totalFrames: 16,
+    frameWidth: 512,
+    frameHeight: 512,
+    fps: 16,
+    loop: false,
+  },
+  hurt: {
+    imageUrl: 'witch_hurt',
+    totalFrames: 16,
+    frameWidth: 512,
+    frameHeight: 512,
+    fps: 10,
+    loop: false,
+  },
+};
+
+// Visually inspected Gale Ruin Wing (base facing RIGHT / 3 o'clock):
+// Skip front-facing frame 0 and vertical pitch frames 9-11 in bird_fly for crisp right-facing flight.
+const GALE_BAT_SPRITE_CONFIG: Record<string, SpriteActionConfig> = {
+  avian_idle: {
+    imageUrl: 'gale_bat_idle',
+    totalFrames: 16,
+    frameWidth: 512,
+    frameHeight: 512,
+    fps: 10,
+    loop: true,
+  },
+  bird_fly: {
+    imageUrl: 'gale_bat_fly',
+    frames: [1, 2, 3, 4, 5, 6, 7, 8, 12, 13, 14, 15],
+    totalFrames: 12,
+    frameWidth: 512,
+    frameHeight: 512,
+    fps: 12,
+    loop: true,
+  },
+  bird_dive: {
+    imageUrl: 'gale_bat_dive',
+    frames: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    totalFrames: 14,
+    frameWidth: 512,
+    frameHeight: 512,
+    fps: 16,
+    loop: true,
+  },
+};
+
 interface CustomWindow extends Window {
   canHandleBackKey?: boolean;
 }
@@ -223,6 +376,8 @@ interface PlayerSim {
   invulnTimer: number;
   hurtAnimTimer: number;
   shootAnimTimer: number;
+  kickAnimTimer: number;
+  kickCooldown: number;
   discCooldown: number;
   squashX: number;
   squashY: number;
@@ -235,6 +390,7 @@ interface SimulationState {
   player: PlayerSim;
   world: WorldEntities;
   discs: EnergyDisc[];
+  muzzleFlashes: MuzzleFlash[];
   hazards: EnemyHazard[];
   particles: Particle[];
   floatingTexts: FloatingText[];
@@ -255,6 +411,7 @@ interface SimulationState {
   smoothedMoveX: number;
   wasJumpHeld: boolean;
   wasThrowHeld: boolean;
+  wasKickHeld: boolean;
   wasGamepadPause: boolean;
   nextProjId: number;
 }
@@ -291,7 +448,7 @@ function writeStoredInt(key: string, val: number) {
 function readStoredCharacter(): CharacterId {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEYS.selectedCharacter);
-    if (raw === 'ranger' || raw === 'adventurer') {
+    if (raw === 'aurora' || raw === 'ranger' || raw === 'adventurer') {
       return raw;
     }
   } catch {
@@ -313,6 +470,16 @@ function detectPortrait(): boolean {
   const w = window.innerWidth || document.documentElement?.clientWidth || 1;
   const h = window.innerHeight || document.documentElement?.clientHeight || 1;
   return h > w;
+}
+
+function computeInitialViewWidth(worldHeight: number): number {
+  if (typeof window === 'undefined') {
+    return getConfig('baseCanvasWidth') as number;
+  }
+  const w = Math.max(1, window.innerWidth || 1376);
+  const h = Math.max(1, window.innerHeight || 768);
+  const aspect = clamp(w / h, 0.5, 4.0);
+  return worldHeight * aspect;
 }
 
 function requestLandscapeLock() {
@@ -409,7 +576,7 @@ function CharacterSelector({
           Switch anytime
         </span>
       </div>
-      <div className="w-full grid grid-cols-2 gap-2">
+      <div className="w-full grid grid-cols-3 gap-1.5 sm:gap-2">
         {CHARACTER_PROFILES.map((profile) => {
           const isSelected = selected === profile.id;
           return (
@@ -418,13 +585,13 @@ function CharacterSelector({
               type="button"
               onClick={() => onSelect(profile.id)}
               aria-pressed={isSelected}
-              className={`min-h-[48px] flex items-center gap-2 rounded-xl border-2 transition active:scale-[0.98] text-left ${
+              className={`min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-xl border-2 transition active:scale-[0.98] text-center ${
                 compact
-                  ? 'px-2 py-1.5 [@media(max-height:450px)]:py-1'
-                  : 'px-2.5 py-2 [@media(max-height:450px)]:px-2 [@media(max-height:450px)]:py-1'
+                  ? 'px-1.5 py-1.5 [@media(max-height:450px)]:py-1'
+                  : 'px-2 py-2 [@media(max-height:450px)]:px-1.5 [@media(max-height:450px)]:py-1'
               } ${
                 isSelected
-                  ? 'bg-[#36261C] border-amber-300 shadow-[0_0_16px_rgba(255,200,61,0.28)]'
+                  ? 'bg-[#36261C] border-amber-300 shadow-[0_0_14px_rgba(255,200,61,0.3)]'
                   : 'bg-[#19120E] border-[#C78A47]/40 hover:border-amber-300/65 hover:bg-[#241A14]'
               }`}>
               <div
@@ -439,20 +606,18 @@ function CharacterSelector({
                   image={assets[profile.idleAssetKey]}
                   accentColor={profile.accentColor}
                   frameIndex={profile.previewFrameIndex}
-                  size={compact ? 42 : 48}
+                  size={compact ? 38 : 44}
                 />
               </div>
-              <div className="min-w-0 flex-1 flex flex-col">
-                <div className="flex items-center gap-1 min-w-0">
-                  <span className="text-xs sm:text-sm font-black text-[#FFF8EB] truncate">
-                    {profile.shortName}
-                  </span>
-                </div>
-                <span className="text-[10px] text-[#E5CFAF]/80 truncate [@media(max-height:450px)]:hidden">
+              <div className="w-full min-w-0 flex flex-col items-center">
+                <span className="text-[11px] sm:text-xs font-black text-[#FFF8EB] truncate max-w-full leading-tight">
+                  {profile.shortName}
+                </span>
+                <span className="text-[9px] text-[#E5CFAF]/75 truncate max-w-full [@media(max-height:450px)]:hidden">
                   {profile.tagline}
                 </span>
                 <span
-                  className={`mt-0.5 inline-flex w-fit items-center px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide ${
+                  className={`mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[8px] sm:text-[9px] font-black uppercase tracking-wide leading-none ${
                     isSelected
                       ? 'bg-amber-400 text-[#1F1814]'
                       : 'bg-[#2C2019] text-[#E5CFAF]/70'
@@ -481,10 +646,17 @@ function rectsOverlap(
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 
-function createSimulation(startLevel: number, startScore: number): SimulationState {
+function createSimulation(
+  startLevel: number,
+  startScore: number,
+  initialViewWidth = 1376,
+): SimulationState {
   const maxHearts = Math.max(1, Math.round(getConfig('startingHearts')));
   const difficultyTier = Math.max(0, startLevel - 1);
-  const world = createInitialWorld(difficultyTier);
+  const world = createInitialWorld(
+    difficultyTier,
+    Math.max(3600, initialViewWidth + 1800),
+  );
   const spawnX = 140;
   const groundY = 580;
   const zoneDist = getConfig('zoneDistanceMeters');
@@ -507,6 +679,8 @@ function createSimulation(startLevel: number, startScore: number): SimulationSta
       invulnTimer: 0,
       hurtAnimTimer: 0,
       shootAnimTimer: 0,
+      kickAnimTimer: 0,
+      kickCooldown: 0,
       discCooldown: 0,
       squashX: 1,
       squashY: 1,
@@ -516,6 +690,7 @@ function createSimulation(startLevel: number, startScore: number): SimulationSta
     },
     world,
     discs: [],
+    muzzleFlashes: [],
     hazards: [],
     particles: [],
     floatingTexts: [],
@@ -536,6 +711,7 @@ function createSimulation(startLevel: number, startScore: number): SimulationSta
     smoothedMoveX: 0,
     wasJumpHeld: false,
     wasThrowHeld: false,
+    wasKickHeld: false,
     wasGamepadPause: false,
     nextProjId: 1,
   };
@@ -543,22 +719,29 @@ function createSimulation(startLevel: number, startScore: number): SimulationSta
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stepperRef = useRef<ReturnType<typeof createFixedStepper> | undefined>(
-    undefined,
-  );
+  const stepperRef = useRef<ReturnType<typeof createFixedStepper>>();
   const playerRenderersRef = useRef<Record<CharacterId, SpriteRenderer> | null>(
     null,
   );
   const sentinelSpriteRef = useRef<SpriteRenderer | null>(null);
+  const witchSpriteRef = useRef<SpriteRenderer | null>(null);
+  const galeBatSpriteRef = useRef<SpriteRenderer | null>(null);
 
   if (!playerRenderersRef.current) {
     playerRenderersRef.current = {
       adventurer: new SpriteRenderer(PLAYER_SPRITE_CONFIGS.adventurer),
       ranger: new SpriteRenderer(PLAYER_SPRITE_CONFIGS.ranger),
+      aurora: new SpriteRenderer(PLAYER_SPRITE_CONFIGS.aurora),
     };
   }
   if (!sentinelSpriteRef.current) {
     sentinelSpriteRef.current = new SpriteRenderer(SENTINEL_SPRITE_CONFIG);
+  }
+  if (!witchSpriteRef.current) {
+    witchSpriteRef.current = new SpriteRenderer(WITCH_SPRITE_CONFIG);
+  }
+  if (!galeBatSpriteRef.current) {
+    galeBatSpriteRef.current = new SpriteRenderer(GALE_BAT_SPRITE_CONFIG);
   }
 
   // --- GLOBAL PAUSE STATE (Do not remove) ---
@@ -571,8 +754,9 @@ export default function App() {
   // --- ASSETS ---
   const {assets, isReady: assetsReady} = useAssets(ASSETS_MANIFEST);
 
-  const canvasWidth = getConfig('baseCanvasWidth') as number;
-  const canvasHeight = getConfig('baseCanvasHeight') as number;
+  // Constant logical world height; dynamic virtual viewWidth matches live container aspect ratio
+  const worldHeight = getConfig('baseCanvasHeight') as number;
+  const viewWidthRef = useRef<number>(computeInitialViewWidth(worldHeight));
 
   if (!stepperRef.current) {
     const stepMs = getConfig('stepMs');
@@ -595,8 +779,14 @@ export default function App() {
     gameAudio.playConfirmSelect();
     selectedCharacterRef.current = id;
     if (simRef.current?.player) {
+      const currentAct = simRef.current.player.animState.currentAction;
+      const safeAct =
+        id !== 'aurora' && (currentAct === 'walk' || currentAct === 'kick')
+          ? 'idle'
+          : currentAct;
+      simRef.current.player.kickAnimTimer = 0;
       simRef.current.player.animState = {
-        ...simRef.current.player.animState,
+        currentAction: safeAct,
         currentFrame: 0,
         timer: 0,
       };
@@ -615,6 +805,15 @@ export default function App() {
       const portrait = detectPortrait();
       isPortraitRef.current = portrait;
       setIsPortrait(portrait);
+      const w = Math.max(
+        1,
+        canvasRef.current?.clientWidth || window.innerWidth || 1376,
+      );
+      const h = Math.max(
+        1,
+        canvasRef.current?.clientHeight || window.innerHeight || 768,
+      );
+      viewWidthRef.current = worldHeight * clamp(w / h, 0.5, 4.0);
     };
     onOrientationCheck();
     window.addEventListener('resize', onOrientationCheck);
@@ -626,7 +825,7 @@ export default function App() {
       window.removeEventListener('orientationchange', onOrientationCheck);
       screenOrientation?.removeEventListener?.('change', onOrientationCheck);
     };
-  }, []);
+  }, [worldHeight]);
 
   // Load Google Fonts (Fredoka + Nunito)
   useEffect(() => {
@@ -718,12 +917,13 @@ export default function App() {
 
   // Mutable high-frequency simulation ref
   const simRef = useRef<SimulationState>(
-    createSimulation(startLevel, startScore),
+    createSimulation(startLevel, startScore, viewWidthRef.current),
   );
 
-  // Additional keyboard bindings (J / K / F / Shift for throw, P for pause, Space for jump)
+  // Additional keyboard bindings (J / K / F / Shift for shoot, E / L for Aurora kick, P for pause, Space for jump)
   const extraKeysRef = useRef({
     throwHeld: false,
+    kickHeld: false,
     spaceHeld: false,
     pausePressed: false,
   });
@@ -763,6 +963,9 @@ export default function App() {
       ) {
         extraKeysRef.current.throwHeld = true;
       }
+      if (code === 'KeyE' || code === 'KeyL' || key === 'e' || key === 'l') {
+        extraKeysRef.current.kickHeld = true;
+      }
       if (code === 'Space' || e.key === ' ') {
         extraKeysRef.current.spaceHeld = true;
       }
@@ -782,12 +985,16 @@ export default function App() {
       ) {
         extraKeysRef.current.throwHeld = false;
       }
+      if (code === 'KeyE' || code === 'KeyL' || key === 'e' || key === 'l') {
+        extraKeysRef.current.kickHeld = false;
+      }
       if (code === 'Space' || e.key === ' ') {
         extraKeysRef.current.spaceHeld = false;
       }
     };
     const onBlur = () => {
       extraKeysRef.current.throwHeld = false;
+      extraKeysRef.current.kickHeld = false;
       extraKeysRef.current.spaceHeld = false;
     };
     window.addEventListener('keydown', onKeyDown);
@@ -847,10 +1054,7 @@ export default function App() {
     }
   }, [gameState.status, isGameMenuOpen, isSettingsOpen, isHowToPlayOpen]);
 
-  const inputRef = useInput(canvasRef, true, {
-    width: canvasWidth,
-    height: canvasHeight,
-  });
+  const inputRef = useInput(canvasRef, true);
 
   const triggerZoneBanner = useCallback((label: string) => {
     if (zoneBannerTimeoutRef.current !== null) {
@@ -879,8 +1083,9 @@ export default function App() {
       }
 
       extraKeysRef.current.throwHeld = false;
+      extraKeysRef.current.kickHeld = false;
       extraKeysRef.current.spaceHeld = false;
-      const freshSim = createSimulation(level, score);
+      const freshSim = createSimulation(level, score, viewWidthRef.current);
       simRef.current = freshSim;
 
       setIsGameMenuOpen(false);
@@ -931,7 +1136,7 @@ export default function App() {
     setIsGameMenuOpen(false);
     setIsSettingsOpen(false);
     setIsHowToPlayOpen(false);
-    const freshPreview = createSimulation(1, 0);
+    const freshPreview = createSimulation(1, 0, viewWidthRef.current);
     simRef.current = freshPreview;
     setGameState((prev) => ({
       ...prev,
@@ -941,6 +1146,18 @@ export default function App() {
       lives: freshPreview.player.hearts,
     }));
   }, []);
+
+  const isAudioMuted = sfxMuted && isMusicMuted;
+  const handleToggleQuickMute = useCallback(() => {
+    const nextMuted = !(sfxMuted && isMusicMuted);
+    gameAudio.setMuted(nextMuted);
+    setSfxMuted(nextMuted);
+    setIsMusicMuted(nextMuted);
+    if (!nextMuted) {
+      gameAudio.resume();
+      gameAudio.playCrispClick();
+    }
+  }, [sfxMuted, isMusicMuted]);
 
   // --- PLAYGROUND SDK SCORE & LIFECYCLE REPORTING ---
   usePlaygroundGameLifecycle(gameState, sdk);
@@ -1017,6 +1234,122 @@ export default function App() {
     if (enemy.animState.currentAction !== action) {
       enemy.animState = {currentAction: action, currentFrame: 0, timer: 0};
     }
+  };
+
+  const damageEnemy = (
+    sim: SimulationState,
+    enemy: Enemy,
+    damage: number,
+    source: 'bullet' | 'stomp' | 'kick',
+    hitX: number,
+    hitY: number,
+  ) => {
+    enemy.hp = Math.max(0, enemy.hp - damage);
+    enemy.hitFlashTimer = 0.18;
+
+    if (enemy.hp > 0) {
+      // Non-lethal hit (e.g. hits 1 & 2 on 3-HP Ember Sentinel or Suncrest Hex Witch)
+      enemy.hurtTimer = 0.3;
+      if (enemy.kind === 'sentinel' || enemy.kind === 'witch') {
+        enemy.aiState = 'hurt';
+        enemy.stateTimer = 0.3;
+        enemy.animState = {currentAction: 'hurt', currentFrame: 0, timer: 0};
+      }
+      sim.shakeTimer = Math.max(sim.shakeTimer, 0.08);
+      sim.shakeMagnitude = Math.max(sim.shakeMagnitude, 3);
+      gameAudio.playShieldBlock();
+      const sparkColor =
+        enemy.kind === 'witch' ? '#E879F9' : THEME.colors.emberYellow;
+      spawnBurst(sim, hitX, hitY, sparkColor, 11, 75, 230, 340, 'shard');
+      spawnFloatingText(
+        sim,
+        enemy.x + enemy.width / 2,
+        enemy.y - 10,
+        `-${damage}`,
+        sparkColor,
+      );
+      return;
+    }
+
+    // Lethal knockout hit
+    enemy.alive = false;
+    enemy.hurtTimer =
+      enemy.kind === 'sentinel' || enemy.kind === 'witch' ? 0.44 : 0;
+    if (enemy.kind === 'sentinel' || enemy.kind === 'witch') {
+      enemy.aiState = 'hurt';
+      enemy.animState = {currentAction: 'hurt', currentFrame: 0, timer: 0};
+    }
+    sim.hitStopTimer = 0.045;
+    sim.shakeTimer = 0.15;
+    sim.shakeMagnitude = 5.5;
+
+    const pts =
+      enemy.kind === 'beetle'
+        ? getConfig('beetleScoreValue')
+        : enemy.kind === 'sentinel'
+          ? getConfig('sentinelScoreValue')
+          : enemy.kind === 'witch'
+            ? getConfig('witchScoreValue')
+            : getConfig('galeBatScoreValue');
+    sim.bonusScore += pts;
+    if (source === 'stomp' || source === 'kick') {
+      gameAudio.playMeleePunch();
+    } else {
+      gameAudio.playChiptuneExplosion();
+    }
+
+    const burstColor =
+      enemy.kind === 'witch'
+        ? '#D946EF'
+        : enemy.kind === 'gale_bat'
+          ? '#FF6B57'
+          : source === 'stomp' || source === 'kick'
+            ? THEME.colors.sunGold
+            : THEME.colors.emberYellow;
+
+    spawnBurst(
+      sim,
+      enemy.x + enemy.width / 2,
+      enemy.y + enemy.height / 2,
+      burstColor,
+      18,
+      105,
+      300,
+      enemy.kind === 'gale_bat' ? 240 : 360,
+      enemy.kind === 'gale_bat' ? 'shard' : 'circle',
+    );
+    if (enemy.kind === 'witch') {
+      spawnBurst(
+        sim,
+        enemy.x + enemy.width / 2,
+        enemy.y + enemy.height * 0.4,
+        '#C4B5FD',
+        10,
+        60,
+        190,
+        120,
+        'circle',
+      );
+    } else if (enemy.kind === 'gale_bat') {
+      spawnBurst(
+        sim,
+        enemy.x + enemy.width / 2,
+        enemy.y + enemy.height / 2,
+        THEME.colors.sunGold,
+        8,
+        80,
+        220,
+        180,
+        'circle',
+      );
+    }
+    spawnFloatingText(
+      sim,
+      enemy.x + enemy.width / 2,
+      enemy.y,
+      `+${pts}`,
+      enemy.kind === 'witch' ? '#F0ABFC' : THEME.colors.sunGold,
+    );
   };
 
   const syncScoreAndHud = (sim: SimulationState, forceGameOver = false) => {
@@ -1136,12 +1469,13 @@ export default function App() {
       return;
     }
 
-    // Find safest steady platform in or near camera viewport
+    // Find safest steady platform in or near dynamic camera viewport
+    const viewWidth = viewWidthRef.current;
     const candidates = sim.world.platforms.filter(
       (plat) =>
         plat.kind === 'steady' &&
         plat.x + plat.width > sim.cameraX + 40 &&
-        plat.x < sim.cameraX + canvasWidth - 60,
+        plat.x < sim.cameraX + viewWidth - 60,
     );
 
     let targetPlat: Platform | undefined = candidates[0];
@@ -1203,12 +1537,14 @@ export default function App() {
 
     const sim = simRef.current;
     const status = gameStateRef.current.status;
+    const viewWidth = viewWidthRef.current;
     const activePlayerRenderer =
       playerRenderersRef.current?.[selectedCharacterRef.current];
 
     // Gentle living preview animation while on Start screen
     if (status === 'START') {
       sim.elapsed += dt;
+      extendWorldAhead(sim.world, sim.cameraX + viewWidth + 1800, 0);
       if (activePlayerRenderer) {
         sim.player.animState = activePlayerRenderer.getNextState(
           sim.player.animState,
@@ -1262,7 +1598,9 @@ export default function App() {
     let gpMoveX = 0;
     let gpJump = false;
     let gpThrow = false;
+    let gpKick = false;
     let gpPause = false;
+    const isAurora = selectedCharacterRef.current === 'aurora';
     try {
       const pads = navigator.getGamepads?.() ?? [];
       for (const pad of pads) {
@@ -1272,7 +1610,11 @@ export default function App() {
         if (pad.buttons[14]?.pressed) gpMoveX = -1;
         if (pad.buttons[15]?.pressed) gpMoveX = 1;
         if (pad.buttons[0]?.pressed) gpJump = true;
-        if (pad.buttons[2]?.pressed || pad.buttons[1]?.pressed) gpThrow = true;
+        if (pad.buttons[2]?.pressed) gpThrow = true;
+        if (pad.buttons[1]?.pressed) {
+          if (isAurora) gpKick = true;
+          else gpThrow = true;
+        }
         if (pad.buttons[9]?.pressed) gpPause = true;
         break;
       }
@@ -1546,7 +1888,7 @@ export default function App() {
     }
     p.vy = Math.min(getConfig('terminalVelocity'), p.vy + grav * dt);
 
-    // 5. Energy Disc Throw Action
+    // 5. Pistol Bullet Fire Action
     if (p.discCooldown > 0) p.discCooldown = Math.max(0, p.discCooldown - dt);
     const throwHeld = extraKeysRef.current.throwHeld || gpThrow;
     const throwTriggered =
@@ -1556,28 +1898,27 @@ export default function App() {
 
     if (throwTriggered && p.discCooldown <= 0) {
       p.discCooldown = getConfig('discCooldown');
-      p.shootAnimTimer = 0.24;
-      const discW = getConfig('assetEnergyDiscWidth');
-      const discH = getConfig('assetEnergyDiscHeight');
+      p.shootAnimTimer = 0.26;
+      const bulletW = getConfig('assetEnergyDiscWidth');
+      const bulletH = getConfig('assetEnergyDiscHeight');
       const dir = p.facingRight ? 1 : -1;
-      const spawnX = p.facingRight
-        ? p.x + p.width - 4
-        : p.x - discW + 4;
-      const spawnY = p.y + p.height * 0.42 - discH / 2;
-      const discSpeed = getConfig('discSpeed');
-      let discVx = dir * discSpeed;
-      let discVy = 0;
+      const spawnX = p.facingRight ? p.x + p.width + 2 : p.x - bulletW - 2;
+      const spawnY = p.y + p.height * 0.36 - bulletH / 2;
+      const bulletSpeed = getConfig('discSpeed');
+      let bulletVx = dir * bulletSpeed;
+      let bulletVy = 0;
 
       // Ergonomic vertical aim-assist cone on touch only
       if (usingTouch) {
-        const maxAngleRad = (getConfig('touchDiscAimAssistDeg') * Math.PI) / 180;
+        const maxAngleRad =
+          (getConfig('touchDiscAimAssistDeg') * Math.PI) / 180;
         let bestEnemy: Enemy | null = null;
         let bestDist = 560;
         for (const e of sim.world.enemies) {
           if (!e.alive) continue;
-          const dx = e.x + e.width / 2 - (spawnX + discW / 2);
+          const dx = e.x + e.width / 2 - (spawnX + bulletW / 2);
           if (Math.sign(dx) !== dir || Math.abs(dx) < 20) continue;
-          const dy = e.y + e.height / 2 - (spawnY + discH / 2);
+          const dy = e.y + e.height / 2 - (spawnY + bulletH / 2);
           const ang = Math.atan2(dy, Math.abs(dx));
           const dist = Math.hypot(dx, dy);
           if (Math.abs(ang) <= maxAngleRad && dist < bestDist) {
@@ -1586,36 +1927,157 @@ export default function App() {
           }
         }
         if (bestEnemy) {
-          const dx = bestEnemy.x + bestEnemy.width / 2 - (spawnX + discW / 2);
-          const dy = bestEnemy.y + bestEnemy.height / 2 - (spawnY + discH / 2);
+          const dx =
+            bestEnemy.x + bestEnemy.width / 2 - (spawnX + bulletW / 2);
+          const dy =
+            bestEnemy.y + bestEnemy.height / 2 - (spawnY + bulletH / 2);
           const len = Math.max(1, Math.hypot(dx, dy));
-          discVx = (dx / len) * discSpeed;
-          discVy = (dy / len) * discSpeed;
+          bulletVx = (dx / len) * bulletSpeed;
+          bulletVy = (dy / len) * bulletSpeed;
         }
       }
+
+      const muzzleX = dir > 0 ? p.x + p.width + 6 : p.x - 6;
+      const muzzleY = spawnY + bulletH / 2;
 
       sim.discs.push({
         id: sim.nextProjId++,
         x: spawnX,
         y: spawnY,
-        width: discW,
-        height: discH,
-        vx: discVx,
-        vy: discVy,
+        originX: muzzleX,
+        originY: muzzleY,
+        width: bulletW,
+        height: bulletH,
+        vx: bulletVx,
+        vy: bulletVy,
         life: getConfig('discLifetime'),
         trailTimer: 0,
       });
-      gameAudio.playArcadeLaser();
+
+      sim.muzzleFlashes.push({
+        x: muzzleX,
+        y: muzzleY,
+        facingRight: p.facingRight,
+        life: 0.085,
+        maxLife: 0.085,
+      });
+
+      gameAudio.playGunshotBlast();
       spawnBurst(
         sim,
-        spawnX + (dir > 0 ? discW : 0),
-        spawnY + discH / 2,
-        THEME.colors.cyanGlow,
-        6,
-        50,
+        muzzleX,
+        muzzleY,
+        THEME.colors.emberYellow,
+        5,
+        65,
+        175,
         140,
-        60,
+        'shard',
       );
+    }
+
+    // 5b. Aurora Close-Range Kick Action (Keyboard E / L or Gamepad B)
+    if (p.kickCooldown > 0) p.kickCooldown = Math.max(0, p.kickCooldown - dt);
+    const kickHeld = extraKeysRef.current.kickHeld || gpKick;
+    const kickTriggered = kickHeld && !sim.wasKickHeld;
+    sim.wasKickHeld = kickHeld;
+
+    if (isAurora && kickTriggered && p.kickCooldown <= 0) {
+      p.kickCooldown = getConfig('auroraKickCooldown');
+      p.kickAnimTimer = 0.34;
+      p.animState = {currentAction: 'kick', currentFrame: 0, timer: 0};
+      p.squashX = 1.16;
+      p.squashY = 0.88;
+      gameAudio.playMeleePunch();
+
+      const dir = p.facingRight ? 1 : -1;
+      const strikeW = 68;
+      const strikeH = p.height - 4;
+      const strikeX = p.facingRight ? p.x + p.width - 8 : p.x - strikeW + 8;
+      const strikeY = p.y + 4;
+      const fxX = p.facingRight ? p.x + p.width + 20 : p.x - 20;
+      const fxY = p.y + p.height * 0.48;
+
+      spawnBurst(sim, fxX, fxY, '#FF7EB6', 8, 90, 220, 180, 'shard');
+      spawnBurst(sim, fxX, fxY, '#FFF3C4', 5, 60, 170, 100, 'circle');
+
+      // Knock back & damage adjacent enemies in kick reach
+      for (const enemy of sim.world.enemies) {
+        if (!enemy.alive) continue;
+        if (
+          rectsOverlap(
+            strikeX,
+            strikeY,
+            strikeW,
+            strikeH,
+            enemy.x,
+            enemy.y,
+            enemy.width,
+            enemy.height,
+          )
+        ) {
+          if (enemy.kind !== 'gale_bat') {
+            enemy.x = clamp(
+              enemy.x + dir * 28,
+              enemy.patrolMinX,
+              enemy.patrolMaxX,
+            );
+          }
+          damageEnemy(
+            sim,
+            enemy,
+            1,
+            'kick',
+            enemy.x + enemy.width / 2,
+            enemy.y + enemy.height * 0.45,
+          );
+        }
+      }
+
+      // Deflect / clear nearby enemy projectiles in kick reach
+      for (let hIdx = sim.hazards.length - 1; hIdx >= 0; hIdx--) {
+        const hz = sim.hazards[hIdx];
+        if (
+          rectsOverlap(
+            strikeX - 8,
+            strikeY - 8,
+            strikeW + 16,
+            strikeH + 16,
+            hz.x,
+            hz.y,
+            hz.width,
+            hz.height,
+          )
+        ) {
+          const pts =
+            hz.kind === 'boulder'
+              ? getConfig('boulderClearScore')
+              : hz.kind === 'hex_orb'
+                ? getConfig('hexOrbClearScore')
+                : getConfig('sparkClearScore');
+          sim.bonusScore += pts;
+          gameAudio.playShieldBlock();
+          spawnBurst(
+            sim,
+            hz.x + hz.width / 2,
+            hz.y + hz.height / 2,
+            hz.kind === 'hex_orb' ? '#E879F9' : '#FF7EB6',
+            12,
+            95,
+            250,
+            240,
+            'shard',
+          );
+          spawnFloatingText(
+            sim,
+            hz.x + hz.width / 2,
+            hz.y - 8,
+            `DEFLECT +${pts}`,
+            '#FF9BD2',
+          );
+          sim.hazards.splice(hIdx, 1);
+        }
+      }
     }
 
     // 6. Separate X and Y Solid 4-Sided AABB Collision Resolution
@@ -1726,35 +2188,45 @@ export default function App() {
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.hurtAnimTimer > 0) p.hurtAnimTimer = Math.max(0, p.hurtAnimTimer - dt);
     if (p.shootAnimTimer > 0) p.shootAnimTimer = Math.max(0, p.shootAnimTimer - dt);
+    if (p.kickAnimTimer > 0) p.kickAnimTimer = Math.max(0, p.kickAnimTimer - dt);
 
     // Chasm fall check
-    if (p.y > canvasHeight + 90) {
+    if (p.y > worldHeight + 90) {
       handleChasmFall(sim);
       return;
     }
 
-    // 7. Forward-Advancing Smooth Camera (with forward lookahead)
+    // 7. Forward-Advancing Smooth Camera (consistent forward sightline across all aspect ratios)
     if (p.x > sim.furthestX) {
       sim.furthestX = p.x;
     }
-    const desiredCamX = Math.max(sim.cameraX, p.x - canvasWidth * 0.33);
+    const leadOffset = Math.min(viewWidth * 0.33, 520);
+    const desiredCamX = Math.max(sim.cameraX, p.x - leadOffset);
     sim.cameraX = approach(sim.cameraX, desiredCamX, 7.5, dt);
 
-    // Stream fresh procedural chunks ahead & prune far behind
+    // Stream fresh procedural chunks comfortably ahead of dynamic viewWidth & prune far behind
     extendWorldAhead(
       sim.world,
-      sim.cameraX + canvasWidth + 1600,
+      sim.cameraX + viewWidth + 1800,
       Math.max(0, sim.level - 1),
     );
     pruneWorldBehind(sim.world, sim.cameraX - 900);
 
-    // 8. Update Player Sprite Animation (idle, run, jump, fall, shoot, hurt)
+    // 8. Update Player Sprite Animation (idle, walk, run, jump, fall, shoot, kick, hurt)
     if (p.hurtAnimTimer > 0) {
       setPlayerAnim(p, 'hurt');
+    } else if (isAurora && p.kickAnimTimer > 0) {
+      setPlayerAnim(p, 'kick');
     } else if (p.shootAnimTimer > 0) {
       setPlayerAnim(p, 'shoot');
     } else if (!p.isGrounded) {
       setPlayerAnim(p, p.vy > 60 ? 'fall' : 'jump');
+    } else if (
+      isAurora &&
+      Math.abs(p.vx) > 18 &&
+      Math.abs(p.vx) < maxSpeedX * 0.58
+    ) {
+      setPlayerAnim(p, 'walk');
     } else if (Math.abs(p.vx) > 25) {
       setPlayerAnim(p, 'run');
     } else {
@@ -1805,14 +2277,25 @@ export default function App() {
       }
     }
 
-    // 10. Update Enemies (Patrol Beetles & Ember Sentinels)
+    // 10. Update Enemies (Patrol Beetles, Ember Sentinels, Hex Witches & Gale Ruin Wings)
     const speedScale = extraAssist ? 0.82 : 1.0;
     const windupTime =
       getConfig('sentinelWindupDuration') * (extraAssist ? 1.35 : 1.0);
     const fireCooldown =
       getConfig('sentinelFireCooldown') * (extraAssist ? 1.25 : 1.0);
+    const witchWindupTime =
+      getConfig('witchWindupDuration') * (extraAssist ? 1.3 : 1.0);
+    const witchFireCooldown =
+      getConfig('witchFireCooldown') * (extraAssist ? 1.25 : 1.0);
+    const batTelegraphTime =
+      getConfig('galeBatTelegraphDuration') * (extraAssist ? 1.35 : 1.0);
+    const batSwoopDuration =
+      getConfig('galeBatSwoopDuration') * (extraAssist ? 1.2 : 1.0);
 
     for (const enemy of sim.world.enemies) {
+      if (enemy.hitFlashTimer > 0) {
+        enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
+      }
       if (!enemy.alive) {
         if (enemy.hurtTimer > 0) {
           enemy.hurtTimer = Math.max(0, enemy.hurtTimer - dt);
@@ -1821,10 +2304,25 @@ export default function App() {
               enemy.animState,
               dt,
             );
+          } else if (enemy.kind === 'witch' && witchSpriteRef.current) {
+            enemy.animState = witchSpriteRef.current.getNextState(
+              enemy.animState,
+              dt,
+            );
           }
         }
         continue;
       }
+
+      if (enemy.hurtTimer > 0) {
+        enemy.hurtTimer = Math.max(0, enemy.hurtTimer - dt);
+      }
+
+      const dxToPlayer = p.x + p.width / 2 - (enemy.x + enemy.width / 2);
+      const distToPlayer = Math.abs(dxToPlayer);
+      const inActiveView =
+        enemy.x > sim.cameraX - 80 &&
+        enemy.x < sim.cameraX + viewWidth + 120;
 
       if (enemy.kind === 'beetle') {
         const patrolSpeed = getConfig('beetleSpeed') * speedScale;
@@ -1841,15 +2339,17 @@ export default function App() {
           enemy.vx = -Math.abs(patrolSpeed);
         }
         enemy.facingRight = enemy.vx > 0;
-      } else {
+      } else if (enemy.kind === 'sentinel') {
         // Ember Sentinel ranged AI
-        const dxToPlayer = p.x + p.width / 2 - (enemy.x + enemy.width / 2);
-        const distToPlayer = Math.abs(dxToPlayer);
-        const inActiveView =
-          enemy.x > sim.cameraX - 80 &&
-          enemy.x < sim.cameraX + canvasWidth + 140;
-
-        if (enemy.aiState === 'idle') {
+        if (enemy.aiState === 'hurt') {
+          setEnemyAnim(enemy, 'hurt');
+          enemy.stateTimer -= dt;
+          if (enemy.stateTimer <= 0) {
+            enemy.aiState = 'idle';
+            enemy.stateTimer = 0.45;
+            setEnemyAnim(enemy, 'idle');
+          }
+        } else if (enemy.aiState === 'idle') {
           setEnemyAnim(enemy, 'idle');
           enemy.stateTimer -= dt;
           if (inActiveView && distToPlayer < 880 && enemy.stateTimer <= 0) {
@@ -1861,7 +2361,6 @@ export default function App() {
         } else if (enemy.aiState === 'charging') {
           enemy.facingRight = dxToPlayer >= 0;
           enemy.stateTimer -= dt;
-          // Emit fiery telegraph embers while charging
           if (Math.random() < 0.45) {
             const handX = enemy.facingRight
               ? enemy.x + enemy.width + 8
@@ -1885,7 +2384,6 @@ export default function App() {
             });
           }
           if (enemy.stateTimer <= 0) {
-            // Fire projectile!
             const dir = enemy.facingRight ? 1 : -1;
             if (enemy.attackPattern === 'spark') {
               const sw = getConfig('assetFireSparkWidth');
@@ -1942,6 +2440,235 @@ export default function App() {
             dt,
           );
         }
+      } else if (enemy.kind === 'witch') {
+        // Suncrest Hex Witch AI: patrols with WALK -> pauses in IDLE with violet wind-up -> casts SHOOT + undulating Hex Orb
+        const walkSpeed = getConfig('witchSpeed') * speedScale;
+        if (enemy.aiState === 'hurt') {
+          setEnemyAnim(enemy, 'hurt');
+          enemy.stateTimer -= dt;
+          if (enemy.stateTimer <= 0) {
+            enemy.aiState = 'patrol';
+            enemy.stateTimer = 0.65;
+            setEnemyAnim(enemy, 'walk');
+          }
+        } else if (enemy.aiState === 'patrol') {
+          const canWalk = enemy.patrolMaxX - enemy.patrolMinX > 20;
+          if (canWalk) {
+            const dir = enemy.vx >= 0 ? 1 : -1;
+            enemy.vx = dir * walkSpeed;
+            enemy.x += enemy.vx * dt;
+            if (enemy.x <= enemy.patrolMinX) {
+              enemy.x = enemy.patrolMinX;
+              enemy.vx = Math.abs(walkSpeed);
+            } else if (enemy.x >= enemy.patrolMaxX) {
+              enemy.x = enemy.patrolMaxX;
+              enemy.vx = -Math.abs(walkSpeed);
+            }
+            enemy.facingRight = enemy.vx > 0;
+            setEnemyAnim(enemy, 'walk');
+          } else {
+            enemy.facingRight = dxToPlayer >= 0;
+            setEnemyAnim(enemy, 'idle');
+          }
+
+          enemy.stateTimer -= dt;
+          if (inActiveView && distToPlayer < 820 && enemy.stateTimer <= 0) {
+            enemy.aiState = 'charging';
+            enemy.stateTimer = witchWindupTime;
+            enemy.facingRight = dxToPlayer >= 0;
+            setEnemyAnim(enemy, 'idle');
+          }
+        } else if (enemy.aiState === 'charging') {
+          enemy.facingRight = dxToPlayer >= 0;
+          setEnemyAnim(enemy, 'idle');
+          enemy.stateTimer -= dt;
+          // Violet-magenta arcane charge particles around staff tip
+          if (Math.random() < 0.5) {
+            const staffX = enemy.facingRight
+              ? enemy.x + enemy.width + 10
+              : enemy.x - 10;
+            const staffY = enemy.y + enemy.height * 0.36;
+            sim.particles.push({
+              x: staffX + (Math.random() - 0.5) * 28,
+              y: staffY + (Math.random() - 0.5) * 28,
+              vx: (Math.random() - 0.5) * 45,
+              vy: -30 - Math.random() * 50,
+              size: 2.8 + Math.random() * 3.2,
+              color: Math.random() < 0.5 ? '#E879F9' : '#A855F7',
+              alpha: 1,
+              life: 0.32,
+              maxLife: 0.32,
+              gravity: -35,
+              shape: 'circle',
+            });
+          }
+
+          if (enemy.stateTimer <= 0) {
+            // Cast undulating Arcane Hex Orb!
+            const dir = enemy.facingRight ? 1 : -1;
+            const ow = getConfig('assetHexOrbWidth');
+            const oh = getConfig('assetHexOrbHeight');
+            const orbSpeed = getConfig('hexOrbSpeed') * speedScale;
+            const spawnY = enemy.y + enemy.height * 0.36 - oh / 2;
+            sim.hazards.push({
+              id: sim.nextProjId++,
+              kind: 'hex_orb',
+              x: dir > 0 ? enemy.x + enemy.width + 4 : enemy.x - ow - 4,
+              y: spawnY,
+              baseY: spawnY,
+              wavePhase: 0,
+              width: ow,
+              height: oh,
+              vx: dir * orbSpeed,
+              vy: 0,
+              rotation: 0,
+              life: 4.0,
+              grounded: false,
+            });
+            gameAudio.playArcadeLaser();
+            spawnBurst(
+              sim,
+              dir > 0 ? enemy.x + enemy.width + 8 : enemy.x - 8,
+              enemy.y + enemy.height * 0.36,
+              '#E879F9',
+              10,
+              60,
+              180,
+              60,
+            );
+            enemy.aiState = 'casting';
+            enemy.stateTimer = 0.62;
+            enemy.animState = {
+              currentAction: 'shoot',
+              currentFrame: 0,
+              timer: 0,
+            };
+          }
+        } else if (enemy.aiState === 'casting') {
+          enemy.stateTimer -= dt;
+          if (enemy.stateTimer <= 0) {
+            enemy.aiState = 'patrol';
+            enemy.stateTimer = witchFireCooldown;
+            setEnemyAnim(enemy, 'walk');
+          }
+        }
+
+        if (witchSpriteRef.current) {
+          enemy.animState = witchSpriteRef.current.getNextState(
+            enemy.animState,
+            dt,
+          );
+        }
+      } else if (enemy.kind === 'gale_bat') {
+        // Gale Ruin Wing aerial AI: sine-wave BIRD_FLY patrol -> AVIAN_IDLE amber telegraph -> curved BIRD_DIVE swoop
+        const baseFlyY = enemy.originY ?? enemy.y;
+        const flySpeed = getConfig('galeBatFlySpeed') * speedScale;
+        if ((enemy.diveCooldown ?? 0) > 0) {
+          enemy.diveCooldown = Math.max(0, (enemy.diveCooldown ?? 0) - dt);
+        }
+
+        if (enemy.aiState === 'patrol') {
+          setEnemyAnim(enemy, 'bird_fly');
+          const dir = enemy.vx >= 0 ? 1 : -1;
+          enemy.vx = dir * flySpeed;
+          enemy.x += enemy.vx * dt;
+          enemy.walkBobPhase += dt * 4.4;
+          enemy.y = baseFlyY + Math.sin(enemy.walkBobPhase) * 28;
+
+          if (enemy.x <= enemy.patrolMinX) {
+            enemy.x = enemy.patrolMinX;
+            enemy.vx = Math.abs(flySpeed);
+          } else if (enemy.x >= enemy.patrolMaxX) {
+            enemy.x = enemy.patrolMaxX;
+            enemy.vx = -Math.abs(flySpeed);
+          }
+          enemy.facingRight = enemy.vx > 0;
+
+          // Trigger aerial swoop warning when player approaches within range
+          if (
+            inActiveView &&
+            distToPlayer < 410 &&
+            distToPlayer > 48 &&
+            (enemy.diveCooldown ?? 0) <= 0
+          ) {
+            enemy.aiState = 'telegraph';
+            enemy.stateTimer = batTelegraphTime;
+            enemy.facingRight = dxToPlayer >= 0;
+            enemy.swoopStartX = enemy.x;
+            enemy.swoopStartY = enemy.y;
+            setEnemyAnim(enemy, 'avian_idle');
+          }
+        } else if (enemy.aiState === 'telegraph') {
+          setEnemyAnim(enemy, 'avian_idle');
+          enemy.facingRight = dxToPlayer >= 0;
+          enemy.stateTimer -= dt;
+          // Crisp hover shudder before swoop
+          enemy.y =
+            (enemy.swoopStartY ?? baseFlyY) + Math.sin(sim.elapsed * 22) * 3;
+          if (enemy.stateTimer <= 0) {
+            const dir = enemy.facingRight ? 1 : -1;
+            const span = clamp(Math.abs(dxToPlayer) * 1.45, 220, 410);
+            enemy.swoopStartX = enemy.x;
+            enemy.swoopStartY = enemy.y;
+            enemy.swoopTargetX = enemy.x + dir * span;
+            enemy.swoopTargetY = clamp(
+              p.y + 6,
+              Math.min(baseFlyY + 75, worldHeight - 170),
+              worldHeight - 155,
+            );
+            enemy.swoopT = 0;
+            enemy.aiState = 'diving';
+            setEnemyAnim(enemy, 'bird_dive');
+          }
+        } else if (enemy.aiState === 'diving') {
+          setEnemyAnim(enemy, 'bird_dive');
+          const nextT = (enemy.swoopT ?? 0) + dt / Math.max(0.3, batSwoopDuration);
+          enemy.swoopT = nextT;
+          const tClamped = clamp(nextT, 0, 1);
+          const startX = enemy.swoopStartX ?? enemy.x;
+          const targetX = enemy.swoopTargetX ?? enemy.x;
+          const startY = enemy.swoopStartY ?? baseFlyY;
+          const dipY = enemy.swoopTargetY ?? baseFlyY + 120;
+
+          // Smooth curved swoop arc dipping toward player altitude then pulling back up
+          enemy.x = startX + (targetX - startX) * tClamped;
+          const arcDip = Math.sin(tClamped * Math.PI);
+          const returnY = startY + (baseFlyY - startY) * tClamped;
+          enemy.y = returnY + (dipY - returnY) * arcDip;
+
+          if (Math.random() < 0.35) {
+            sim.particles.push({
+              x: enemy.x + enemy.width / 2,
+              y: enemy.y + enemy.height / 2,
+              vx: (enemy.facingRight ? -1 : 1) * 40,
+              vy: -15,
+              size: 2.5 + Math.random() * 2,
+              color: '#FBBF24',
+              alpha: 0.8,
+              life: 0.2,
+              maxLife: 0.2,
+              gravity: 40,
+              shape: 'circle',
+            });
+          }
+
+          if (nextT >= 1) {
+            enemy.aiState = 'patrol';
+            enemy.y = baseFlyY;
+            enemy.patrolMinX = enemy.x - 140;
+            enemy.patrolMaxX = enemy.x + 140;
+            enemy.vx = (enemy.facingRight ? 1 : -1) * flySpeed;
+            enemy.diveCooldown = 2.15;
+            setEnemyAnim(enemy, 'bird_fly');
+          }
+        }
+
+        if (galeBatSpriteRef.current) {
+          enemy.animState = galeBatSpriteRef.current.getNextState(
+            enemy.animState,
+            dt,
+          );
+        }
       }
 
       // Player vs Enemy collision (Stomp from above OR take damage)
@@ -1958,179 +2685,166 @@ export default function App() {
         )
       ) {
         const playerBottom = p.y + p.height;
-        const enemyMidY = enemy.y + enemy.height * 0.56;
-        const isStomp = p.vy > 0 && playerBottom - p.vy * dt <= enemyMidY + 14;
+        const stompRatio = enemy.kind === 'gale_bat' ? 0.68 : 0.56;
+        const enemyMidY = enemy.y + enemy.height * stompRatio;
+        const isStomp = p.vy > 0 && playerBottom - p.vy * dt <= enemyMidY + 16;
 
         if (isStomp) {
-          enemy.alive = false;
-          enemy.hurtTimer = enemy.kind === 'sentinel' ? 0.4 : 0;
-          if (enemy.kind === 'sentinel') setEnemyAnim(enemy, 'hurt');
-
+          // Bounce safely upward above enemy before applying damage
+          p.y = Math.min(p.y, enemy.y - p.height - 2);
+          const bounceBase =
+            enemy.kind === 'gale_bat'
+              ? getConfig('playerJumpForce') * 0.88
+              : getConfig('stompBounceForce');
           const bounce = jumpHeld
-            ? getConfig('playerJumpForce') * 0.92
-            : getConfig('stompBounceForce');
+            ? getConfig('playerJumpForce') * 0.94
+            : bounceBase;
           p.vy = bounce;
           p.isGrounded = false;
           p.groundedPlatformId = null;
           p.jumpCount = 1;
           p.squashX = 1.25;
           p.squashY = 0.78;
-          sim.hitStopTimer = 0.045;
-          sim.shakeTimer = 0.14;
-          sim.shakeMagnitude = 5;
-
-          const pts =
-            enemy.kind === 'beetle'
-              ? getConfig('beetleScoreValue')
-              : getConfig('sentinelScoreValue');
-          sim.bonusScore += pts;
-          gameAudio.playMeleePunch();
-          spawnBurst(
+          // Aurora performs her signature mid-air KICK with crisp strike particles on every stomp!
+          if (isAurora) {
+            p.kickAnimTimer = 0.34;
+            p.animState = {currentAction: 'kick', currentFrame: 0, timer: 0};
+            spawnBurst(
+              sim,
+              enemy.x + enemy.width / 2,
+              enemy.y + 6,
+              '#FF7EB6',
+              10,
+              85,
+              220,
+              200,
+              'shard',
+            );
+          }
+          damageEnemy(
             sim,
+            enemy,
+            1,
+            'stomp',
             enemy.x + enemy.width / 2,
-            enemy.y + enemy.height / 2,
-            THEME.colors.sunGold,
-            14,
-            90,
-            260,
-            420,
+            enemy.y + 8,
           );
-          spawnFloatingText(
-            sim,
-            enemy.x + enemy.width / 2,
-            enemy.y,
-            `+${pts}`,
-            THEME.colors.sunGold,
-          );
-        } else {
+        } else if (enemy.hurtTimer <= 0) {
           damagePlayer(sim, enemy.x + enemy.width / 2);
         }
       }
     }
 
-    // 11. Update Energy Discs
-    for (let i = sim.discs.length - 1; i >= 0; i--) {
-      const disc = sim.discs[i];
-      disc.x += disc.vx * dt;
-      disc.y += disc.vy * dt;
-      disc.life -= dt;
-      disc.trailTimer -= dt;
+    // 11. Update Pistol Bullets & Muzzle Flashes
+    for (let i = sim.muzzleFlashes.length - 1; i >= 0; i--) {
+      sim.muzzleFlashes[i].life -= dt;
+      if (sim.muzzleFlashes[i].life <= 0) {
+        sim.muzzleFlashes.splice(i, 1);
+      }
+    }
 
-      if (disc.trailTimer <= 0) {
-        disc.trailTimer = 0.025;
+    for (let i = sim.discs.length - 1; i >= 0; i--) {
+      const bullet = sim.discs[i];
+      bullet.x += bullet.vx * dt;
+      bullet.y += bullet.vy * dt;
+      bullet.life -= dt;
+      bullet.trailTimer -= dt;
+
+      if (bullet.trailTimer <= 0) {
+        bullet.trailTimer = 0.045;
+        const tailX = bullet.vx >= 0 ? bullet.x : bullet.x + bullet.width;
         sim.particles.push({
-          x: disc.x + disc.width / 2,
-          y: disc.y + disc.height / 2,
-          vx: -disc.vx * 0.08,
-          vy: (Math.random() - 0.5) * 30,
-          size: 4 + Math.random() * 3,
-          color: THEME.colors.cyanEnergy,
-          alpha: 0.85,
-          life: 0.2,
-          maxLife: 0.2,
-          gravity: 0,
+          x: tailX,
+          y: bullet.y + bullet.height / 2 + (Math.random() - 0.5) * 4,
+          vx: -bullet.vx * 0.06,
+          vy: (Math.random() - 0.5) * 18,
+          size: 1.8 + Math.random() * 1.5,
+          color: THEME.colors.emberYellow,
+          alpha: 0.75,
+          life: 0.14,
+          maxLife: 0.14,
+          gravity: 25,
           shape: 'circle',
         });
       }
 
-      let removeDisc =
-        disc.life <= 0 ||
-        disc.x < sim.cameraX - 150 ||
-        disc.x > sim.cameraX + canvasWidth + 200;
+      let removeBullet =
+        bullet.life <= 0 ||
+        bullet.x < sim.cameraX - 150 ||
+        bullet.x > sim.cameraX + viewWidth + 200;
 
       // Hit solid platform walls
-      if (!removeDisc) {
+      if (!removeBullet) {
         for (const plat of activePlatforms) {
           if (
             rectsOverlap(
-              disc.x,
-              disc.y,
-              disc.width,
-              disc.height,
+              bullet.x,
+              bullet.y,
+              bullet.width,
+              bullet.height,
               plat.x,
               plat.y,
               plat.width,
               plat.height,
             )
           ) {
-            removeDisc = true;
+            removeBullet = true;
             spawnBurst(
               sim,
-              disc.x + disc.width / 2,
-              disc.y + disc.height / 2,
-              THEME.colors.cyanGlow,
-              8,
-              60,
+              bullet.x + bullet.width / 2,
+              bullet.y + bullet.height / 2,
+              THEME.colors.emberYellow,
+              7,
+              65,
               180,
-              220,
+              260,
+              'shard',
             );
             break;
           }
         }
       }
 
-      // Defeat enemies
-      if (!removeDisc) {
+      // Damage / defeat enemies (1 hit for Beetles, 3 hits for Ember Sentinels)
+      if (!removeBullet) {
         for (const enemy of sim.world.enemies) {
           if (!enemy.alive) continue;
           if (
             rectsOverlap(
-              disc.x,
-              disc.y,
-              disc.width,
-              disc.height,
+              bullet.x,
+              bullet.y,
+              bullet.width,
+              bullet.height,
               enemy.x,
               enemy.y,
               enemy.width,
               enemy.height,
             )
           ) {
-            enemy.alive = false;
-            enemy.hurtTimer = enemy.kind === 'sentinel' ? 0.42 : 0;
-            if (enemy.kind === 'sentinel') setEnemyAnim(enemy, 'hurt');
-            removeDisc = true;
-            sim.hitStopTimer = 0.035;
-            sim.shakeTimer = 0.14;
-            sim.shakeMagnitude = 5;
-
-            const pts =
-              enemy.kind === 'beetle'
-                ? getConfig('beetleScoreValue')
-                : getConfig('sentinelScoreValue');
-            sim.bonusScore += pts;
-            gameAudio.playChiptuneExplosion();
-            spawnBurst(
+            removeBullet = true;
+            damageEnemy(
               sim,
-              enemy.x + enemy.width / 2,
-              enemy.y + enemy.height / 2,
-              THEME.colors.cyanEnergy,
-              16,
-              100,
-              290,
-              320,
-            );
-            spawnFloatingText(
-              sim,
-              enemy.x + enemy.width / 2,
-              enemy.y,
-              `+${pts}`,
-              THEME.colors.cyanGlow,
+              enemy,
+              1,
+              'bullet',
+              bullet.x + bullet.width / 2,
+              bullet.y + bullet.height / 2,
             );
             break;
           }
         }
       }
 
-      // Clear incoming enemy hazards (Fire Sparks & Rolling Boulders)
-      if (!removeDisc) {
+      // Clear incoming enemy hazards (Fire Sparks, Rolling Boulders & Arcane Hex Orbs)
+      if (!removeBullet) {
         for (let hIdx = sim.hazards.length - 1; hIdx >= 0; hIdx--) {
           const hz = sim.hazards[hIdx];
           if (
             rectsOverlap(
-              disc.x,
-              disc.y,
-              disc.width,
-              disc.height,
+              bullet.x,
+              bullet.y,
+              bullet.width,
+              bullet.height,
               hz.x,
               hz.y,
               hz.width,
@@ -2140,7 +2854,9 @@ export default function App() {
             const pts =
               hz.kind === 'boulder'
                 ? getConfig('boulderClearScore')
-                : getConfig('sparkClearScore');
+                : hz.kind === 'hex_orb'
+                  ? getConfig('hexOrbClearScore')
+                  : getConfig('sparkClearScore');
             sim.bonusScore += pts;
             gameAudio.playChiptuneExplosion();
             spawnBurst(
@@ -2149,11 +2865,13 @@ export default function App() {
               hz.y + hz.height / 2,
               hz.kind === 'boulder'
                 ? THEME.colors.emberOrange
-                : THEME.colors.emberYellow,
+                : hz.kind === 'hex_orb'
+                  ? '#E879F9'
+                  : THEME.colors.emberYellow,
               14,
               90,
               260,
-              380,
+              hz.kind === 'hex_orb' ? 180 : 380,
               hz.kind === 'boulder' ? 'shard' : 'circle',
             );
             spawnFloatingText(
@@ -2161,21 +2879,21 @@ export default function App() {
               hz.x + hz.width / 2,
               hz.y,
               `+${pts}`,
-              THEME.colors.cyanGlow,
+              hz.kind === 'hex_orb' ? '#F0ABFC' : THEME.colors.sunGold,
             );
             sim.hazards.splice(hIdx, 1);
-            removeDisc = true;
+            removeBullet = true;
             break;
           }
         }
       }
 
-      if (removeDisc) {
+      if (removeBullet) {
         sim.discs.splice(i, 1);
       }
     }
 
-    // 12. Update Enemy Hazards (Fire Sparks & Rolling Boulders)
+    // 12. Update Enemy Hazards (Fire Sparks, Arcane Hex Orbs & Rolling Boulders)
     for (let i = sim.hazards.length - 1; i >= 0; i--) {
       const hz = sim.hazards[i];
       hz.life -= dt;
@@ -2195,6 +2913,25 @@ export default function App() {
             life: 0.22,
             maxLife: 0.22,
             gravity: -20,
+            shape: 'circle',
+          });
+        }
+      } else if (hz.kind === 'hex_orb') {
+        hz.x += hz.vx * dt;
+        hz.wavePhase = (hz.wavePhase ?? 0) + dt * 5.2;
+        hz.y = (hz.baseY ?? hz.y) + Math.sin(hz.wavePhase) * 26;
+        if (Math.random() < 0.45) {
+          sim.particles.push({
+            x: hz.x + hz.width * 0.5,
+            y: hz.y + hz.height * 0.5 + (Math.random() - 0.5) * 10,
+            vx: -hz.vx * 0.12,
+            vy: (Math.random() - 0.5) * 35,
+            size: 2.5 + Math.random() * 3,
+            color: Math.random() < 0.5 ? '#E879F9' : '#A855F7',
+            alpha: 0.9,
+            life: 0.25,
+            maxLife: 0.25,
+            gravity: -15,
             shape: 'circle',
           });
         }
@@ -2258,9 +2995,9 @@ export default function App() {
 
       if (
         hz.life <= 0 ||
-        hz.y > canvasHeight + 140 ||
+        hz.y > worldHeight + 140 ||
         hz.x < sim.cameraX - 240 ||
-        hz.x > sim.cameraX + canvasWidth + 320
+        hz.x > sim.cameraX + viewWidth + 320
       ) {
         sim.hazards.splice(i, 1);
       }
@@ -2296,68 +3033,65 @@ export default function App() {
 
   // --- MAIN CANVAS RENDER ---
   const draw = (ctx: CanvasRenderingContext2D) => {
-    prepareCanvas(ctx, canvasWidth, canvasHeight);
-    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+    // Size backing buffer to live full-viewport CSS dimensions with capped DPR (no stretching)
+    const canvasEl = ctx.canvas;
+    const rect = canvasEl.getBoundingClientRect();
+    const cssW = Math.max(1, rect.width || window.innerWidth || 1376);
+    const cssH = Math.max(1, rect.height || window.innerHeight || 768);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const backingW = Math.max(1, Math.round(cssW * dpr));
+    const backingH = Math.max(1, Math.round(cssH * dpr));
+
+    if (canvasEl.width !== backingW || canvasEl.height !== backingH) {
+      canvasEl.width = backingW;
+      canvasEl.height = backingH;
+    }
+
+    const uniformScale = backingH / worldHeight;
+    const viewWidth = backingW / uniformScale;
+    viewWidthRef.current = viewWidth;
+
+    ctx.setTransform(uniformScale, 0, 0, uniformScale, 0, 0);
+    ctx.clearRect(0, 0, viewWidth, worldHeight);
 
     const sim = simRef.current;
     if (!sim) return;
 
-    // 1. Layer 0: Seamless Far-Parallax Daytime Sky & Rolling Hills
+    // 1. Layer 0: Seamless Far-Parallax Daytime Sky & Rolling Hills across full dynamic viewWidth
     const bgImg = assets['bg_sky'];
     if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
       // Crop the clean seamless upper 65% sky+clouds+hills band (zero horizontal seam)
       const srcW = bgImg.naturalWidth;
       const srcH = Math.floor(bgImg.naturalHeight * 0.648);
-      const drawW = Math.ceil(canvasHeight * (srcW / srcH));
+      const drawW = Math.ceil(worldHeight * (srcW / srcH));
       const parallaxX = ((sim.cameraX * 0.16) % drawW + drawW) % drawW;
+      const stepW = Math.max(1, drawW - 1);
 
-      ctx.drawImage(bgImg, 0, 0, srcW, srcH, -parallaxX, 0, drawW, canvasHeight);
-      ctx.drawImage(
-        bgImg,
-        0,
-        0,
-        srcW,
-        srcH,
-        drawW - parallaxX - 1,
-        0,
-        drawW,
-        canvasHeight,
-      );
-      if (drawW * 2 - parallaxX < canvasWidth + 20) {
-        ctx.drawImage(
-          bgImg,
-          0,
-          0,
-          srcW,
-          srcH,
-          drawW * 2 - parallaxX - 2,
-          0,
-          drawW,
-          canvasHeight,
-        );
+      for (let drawX = -parallaxX; drawX < viewWidth + 4; drawX += stepW) {
+        ctx.drawImage(bgImg, 0, 0, srcW, srcH, drawX, 0, drawW, worldHeight);
       }
     } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
+      const grad = ctx.createLinearGradient(0, 0, 0, worldHeight);
       grad.addColorStop(0, THEME.colors.skyTop);
       grad.addColorStop(0.62, THEME.colors.skyMid);
       grad.addColorStop(1, THEME.colors.skyHorizon);
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+      ctx.fillRect(0, 0, viewWidth, worldHeight);
     }
 
     // Subtle sunlit radiance in upper sky
     const sunGrad = ctx.createRadialGradient(
-      canvasWidth * 0.82,
+      viewWidth * 0.82,
       110,
       10,
-      canvasWidth * 0.82,
+      viewWidth * 0.82,
       110,
       260,
     );
     sunGrad.addColorStop(0, 'rgba(255, 246, 198, 0.38)');
     sunGrad.addColorStop(1, 'rgba(255, 246, 198, 0)');
     ctx.fillStyle = sunGrad;
-    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    ctx.fillRect(0, 0, viewWidth, worldHeight);
 
     // 2. Layer 1: Midground Parallax Ruin Arches & Trees (Zero Collision)
     const archImg = assets['env_arch'];
@@ -2369,7 +3103,7 @@ export default function App() {
       const screenX = prop.worldX - sim.cameraX * 0.36;
       const w = archBaseW * prop.scale;
       const h = archBaseH * prop.scale;
-      if (screenX + w < -80 || screenX > canvasWidth + 80) continue;
+      if (screenX + w < -80 || screenX > viewWidth + 80) continue;
 
       const drawY = prop.baseY - h;
       if (prop.flipX) {
@@ -2414,7 +3148,7 @@ export default function App() {
     for (const plat of sim.world.platforms) {
       if (
         plat.x + plat.width < sim.cameraX - 100 ||
-        plat.x > sim.cameraX + canvasWidth + 100
+        plat.x > sim.cameraX + viewWidth + 100
       ) {
         continue;
       }
@@ -2423,9 +3157,9 @@ export default function App() {
         // Deep earthy stone foundation beneath ground stretches
         if (plat.isGround) {
           const fillTop = plat.y + steadyTileH - 12;
-          const fillH = Math.max(0, canvasHeight - fillTop + 60);
+          const fillH = Math.max(0, worldHeight - fillTop + 60);
           if (fillH > 0) {
-            const g = ctx.createLinearGradient(0, fillTop, 0, canvasHeight);
+            const g = ctx.createLinearGradient(0, fillTop, 0, worldHeight);
             g.addColorStop(0, '#A56436');
             g.addColorStop(1, '#5B311B');
             ctx.fillStyle = g;
@@ -2435,7 +3169,7 @@ export default function App() {
             ctx.strokeStyle = 'rgba(54, 24, 11, 0.35)';
             ctx.lineWidth = 2;
             const rowH = 38;
-            for (let ry = fillTop + rowH; ry < canvasHeight + 20; ry += rowH) {
+            for (let ry = fillTop + rowH; ry < worldHeight + 20; ry += rowH) {
               ctx.beginPath();
               ctx.moveTo(plat.x + 6, ry);
               ctx.lineTo(plat.x + plat.width - 6, ry);
@@ -2543,7 +3277,7 @@ export default function App() {
       if (gem.collected) continue;
       if (
         gem.x + gem.width < sim.cameraX - 60 ||
-        gem.x > sim.cameraX + canvasWidth + 60
+        gem.x > sim.cameraX + viewWidth + 60
       ) {
         continue;
       }
@@ -2582,18 +3316,22 @@ export default function App() {
       );
     }
 
-    // 6. Layer 4: Enemies (Patrol Beetles & Ember Sentinels)
+    // 6. Layer 4: Enemies (Patrol Beetles, Ember Sentinels, Suncrest Hex Witches & Gale Ruin Wings)
     const beetleImg = assets['enemy_beetle'];
     const beetleDrawW = getConfig('assetPatrolBeetleWidth');
     const beetleDrawH = getConfig('assetPatrolBeetleHeight');
     const sentinelDrawW = getConfig('assetSentinelDrawWidth');
     const sentinelDrawH = getConfig('assetSentinelDrawHeight');
+    const witchDrawW = getConfig('assetWitchDrawWidth');
+    const witchDrawH = getConfig('assetWitchDrawHeight');
+    const galeBatDrawW = getConfig('assetGaleBatDrawWidth');
+    const galeBatDrawH = getConfig('assetGaleBatDrawHeight');
 
     for (const enemy of sim.world.enemies) {
       if (!enemy.alive && enemy.hurtTimer <= 0) continue;
       if (
         enemy.x + enemy.width < sim.cameraX - 120 ||
-        enemy.x > sim.cameraX + canvasWidth + 120
+        enemy.x > sim.cameraX + viewWidth + 120
       ) {
         continue;
       }
@@ -2621,17 +3359,96 @@ export default function App() {
           },
         );
         ctx.restore();
+      } else if (enemy.kind === 'gale_bat') {
+        const cx = enemy.x + enemy.width / 2;
+        const cy = enemy.y + enemy.height / 2;
+
+        // Bright amber telegraph glint & contracting warning ring before dive
+        if (enemy.alive && enemy.aiState === 'telegraph') {
+          const warnMax = Math.max(0.1, getConfig('galeBatTelegraphDuration'));
+          const ratio = clamp(1 - enemy.stateTimer / warnMax, 0, 1);
+          const glintX = cx + (enemy.facingRight ? 14 : -14);
+          const glintY = cy - 6;
+          const glintR = Math.max(0, 12 + ratio * 22);
+
+          const glint = ctx.createRadialGradient(
+            glintX,
+            glintY,
+            2,
+            glintX,
+            glintY,
+            glintR,
+          );
+          glint.addColorStop(0, 'rgba(255, 252, 204, 0.96)');
+          glint.addColorStop(0.55, 'rgba(255, 196, 36, 0.72)');
+          glint.addColorStop(1, 'rgba(255, 130, 30, 0)');
+          ctx.fillStyle = glint;
+          ctx.beginPath();
+          ctx.arc(glintX, glintY, glintR, 0, Math.PI * 2);
+          ctx.fill();
+
+          const ringR = Math.max(0, 34 * (1 - ratio) + 8);
+          ctx.strokeStyle = '#FFD24A';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(glintX, glintY, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Subtle wind trail while swooping
+        if (enemy.alive && enemy.aiState === 'diving') {
+          ctx.save();
+          const trailDir = enemy.facingRight ? -1 : 1;
+          ctx.strokeStyle = 'rgba(255, 210, 74, 0.5)';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx + trailDir * 12, cy - 8);
+          ctx.lineTo(cx + trailDir * 44, cy - 22);
+          ctx.moveTo(cx + trailDir * 10, cy + 6);
+          ctx.lineTo(cx + trailDir * 38, cy - 4);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (!enemy.facingRight) ctx.scale(-1, 1);
+        galeBatSpriteRef.current?.draw(
+          ctx,
+          enemy.animState,
+          -galeBatDrawW / 2,
+          -galeBatDrawH / 2,
+          galeBatDrawW,
+          galeBatDrawH,
+          assets,
+        );
+        ctx.restore();
       } else {
+        // Humanoid ranged foes: Ember Sentinel & Suncrest Hex Witch
+        const isWitch = enemy.kind === 'witch';
+        const drawW = isWitch ? witchDrawW : sentinelDrawW;
+        const drawH = isWitch ? witchDrawH : sentinelDrawH;
+        const renderer = isWitch
+          ? witchSpriteRef.current
+          : sentinelSpriteRef.current;
         const cx = enemy.x + enemy.width / 2;
         const bottomY = enemy.y + enemy.height;
 
-        // Distinct 0.8s glowing orange charge telegraph aura!
+        // Distinct telegraph charge aura (violet-magenta for Hex Witch, orange-gold for Sentinel)
         if (enemy.alive && enemy.aiState === 'charging') {
-          const windupMax = Math.max(0.1, getConfig('sentinelWindupDuration'));
+          const windupMax = Math.max(
+            0.1,
+            isWitch
+              ? getConfig('witchWindupDuration')
+              : getConfig('sentinelWindupDuration'),
+          );
           const chargeRatio = clamp(1 - enemy.stateTimer / windupMax, 0, 1);
-          const handX = enemy.facingRight ? enemy.x + enemy.width + 6 : enemy.x - 6;
-          const handY = enemy.y + enemy.height * 0.44;
-          const outerR = Math.max(0, 14 + chargeRatio * 26);
+          const handX = enemy.facingRight
+            ? enemy.x + enemy.width + (isWitch ? 10 : 6)
+            : enemy.x - (isWitch ? 10 : 6);
+          const handY = enemy.y + enemy.height * (isWitch ? 0.36 : 0.44);
+          const outerR = Math.max(0, 14 + chargeRatio * 28);
 
           const aura = ctx.createRadialGradient(
             handX,
@@ -2641,39 +3458,122 @@ export default function App() {
             handY,
             outerR,
           );
-          aura.addColorStop(0, 'rgba(255, 250, 190, 0.95)');
-          aura.addColorStop(0.5, 'rgba(255, 90, 38, 0.72)');
-          aura.addColorStop(1, 'rgba(255, 90, 38, 0)');
+          if (isWitch) {
+            aura.addColorStop(0, 'rgba(252, 231, 255, 0.96)');
+            aura.addColorStop(0.5, 'rgba(217, 70, 239, 0.78)');
+            aura.addColorStop(1, 'rgba(147, 51, 234, 0)');
+          } else {
+            aura.addColorStop(0, 'rgba(255, 250, 190, 0.95)');
+            aura.addColorStop(0.5, 'rgba(255, 90, 38, 0.72)');
+            aura.addColorStop(1, 'rgba(255, 90, 38, 0)');
+          }
           ctx.fillStyle = aura;
           ctx.beginPath();
           ctx.arc(handX, handY, outerR, 0, Math.PI * 2);
           ctx.fill();
 
-          // Contracting warning ring
           const ringR = Math.max(0, 36 * (1 - chargeRatio) + 8);
-          ctx.strokeStyle = THEME.colors.emberYellow;
+          ctx.strokeStyle = isWitch ? '#F0ABFC' : THEME.colors.emberYellow;
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.arc(handX, handY, ringR, 0, Math.PI * 2);
           ctx.stroke();
         }
 
+        const hitRecoilX =
+          enemy.hitFlashTimer > 0
+            ? (enemy.facingRight ? -3.5 : 3.5) * (enemy.hitFlashTimer / 0.18)
+            : 0;
+
         ctx.save();
         if (!enemy.alive) {
-          ctx.globalAlpha = clamp(enemy.hurtTimer / 0.4, 0, 1);
+          ctx.globalAlpha = clamp(enemy.hurtTimer / 0.42, 0, 1);
         }
-        ctx.translate(cx, bottomY);
+        ctx.translate(cx + hitRecoilX, bottomY);
         if (!enemy.facingRight) ctx.scale(-1, 1);
-        sentinelSpriteRef.current?.draw(
+        renderer?.draw(
           ctx,
           enemy.animState,
-          -sentinelDrawW / 2,
-          -sentinelDrawH + 6,
-          sentinelDrawW,
-          sentinelDrawH,
+          -drawW / 2,
+          -drawH + 6,
+          drawW,
+          drawH,
           assets,
         );
+        // Bright additive hit-flash pass on damage (CORS-safe)
+        if (enemy.hitFlashTimer > 0) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = clamp(enemy.hitFlashTimer / 0.18, 0, 1) * 0.7;
+          renderer?.draw(
+            ctx,
+            enemy.animState,
+            -drawW / 2,
+            -drawH + 6,
+            drawW,
+            drawH,
+            assets,
+          );
+        }
         ctx.restore();
+
+        // Crisp 3-segment HP pip bar above alive humanoid villains (Ember Sentinel & Hex Witch)
+        if (enemy.alive && enemy.maxHp > 1) {
+          const segCount = enemy.maxHp;
+          const segW = 14;
+          const segH = 6;
+          const segGap = 3;
+          const pad = 3;
+          const barW = segCount * segW + (segCount - 1) * segGap + pad * 2;
+          const barH = segH + pad * 2;
+          const barX = Math.round(cx - barW / 2);
+          const barY = Math.round(enemy.y - (isWitch ? 28 : 24));
+          const isDamaged = enemy.hp < enemy.maxHp;
+
+          ctx.save();
+          ctx.globalAlpha = isDamaged || enemy.hitFlashTimer > 0 ? 1 : 0.88;
+          ctx.fillStyle = isWitch
+            ? 'rgba(24, 14, 34, 0.92)'
+            : 'rgba(26, 18, 14, 0.9)';
+          ctx.fillRect(barX, barY, barW, barH);
+          ctx.strokeStyle =
+            enemy.hitFlashTimer > 0
+              ? '#FFF5C2'
+              : isWitch
+                ? isDamaged
+                  ? '#F0ABFC'
+                  : 'rgba(216, 180, 254, 0.8)'
+                : isDamaged
+                  ? THEME.colors.emberYellow
+                  : 'rgba(227, 164, 102, 0.78)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(barX, barY, barW, barH);
+
+          for (let s = 0; s < segCount; s++) {
+            const sx = barX + pad + s * (segW + segGap);
+            const sy = barY + pad;
+            if (s < enemy.hp) {
+              if (isWitch) {
+                ctx.fillStyle =
+                  enemy.hp === 1
+                    ? '#F43F5E'
+                    : enemy.hp === 2
+                      ? '#E879F9'
+                      : '#C084FC';
+              } else {
+                ctx.fillStyle =
+                  enemy.hp === 1
+                    ? '#FF4B3E'
+                    : enemy.hp === 2
+                      ? '#FFA62B'
+                      : '#FFD24A';
+              }
+            } else {
+              ctx.fillStyle = 'rgba(255, 248, 235, 0.16)';
+            }
+            ctx.fillRect(sx, sy, segW, segH);
+          }
+          ctx.restore();
+        }
       }
     }
 
@@ -2724,58 +3624,137 @@ export default function App() {
       ctx.restore();
     }
 
-    // 8. Layer 6: Energy Discs (Player Projectiles)
-    const discImg = assets['proj_disc'];
-    for (const disc of sim.discs) {
-      const cx = disc.x + disc.width / 2;
-      const cy = disc.y + disc.height / 2;
+    // 8. Layer 6: Pistol Bullets & Muzzle Flashes
+    const bulletImg = assets['proj_disc'];
 
-      // Cyan halo glow
-      const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, 34);
-      halo.addColorStop(0, 'rgba(165, 252, 255, 0.65)');
-      halo.addColorStop(1, 'rgba(44, 232, 245, 0)');
-      ctx.fillStyle = halo;
+    // Brief crisp muzzle flashes at barrel tip
+    for (const mf of sim.muzzleFlashes) {
+      const t = clamp(mf.life / mf.maxLife, 0, 1);
+      const dir = mf.facingRight ? 1 : -1;
+      ctx.save();
+      ctx.translate(mf.x, mf.y);
+      ctx.scale(dir, 1);
+      ctx.globalAlpha = t;
+
+      // Outer golden-amber directional flash cone
+      const flashLen = 22 + (1 - t) * 10;
+      const flashH = 11 * t + 3;
+      const grad = ctx.createLinearGradient(0, 0, flashLen, 0);
+      grad.addColorStop(0, 'rgba(255, 252, 224, 0.95)');
+      grad.addColorStop(0.45, 'rgba(255, 208, 66, 0.85)');
+      grad.addColorStop(1, 'rgba(255, 132, 36, 0)');
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      ctx.moveTo(-2, -flashH * 0.4);
+      ctx.lineTo(flashLen, 0);
+      ctx.lineTo(-2, flashH * 0.4);
+      ctx.closePath();
       ctx.fill();
 
+      // Hot bright flash core
+      const coreR = Math.max(0, 8 * t + 2);
+      ctx.fillStyle = '#FFFCE6';
+      ctx.beginPath();
+      ctx.arc(3, 0, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const bullet of sim.discs) {
+      const cx = bullet.x + bullet.width / 2;
+      const cy = bullet.y + bullet.height / 2;
+      const speed = Math.max(1, Math.hypot(bullet.vx, bullet.vy));
+      const ux = bullet.vx / speed;
+      const uy = bullet.vy / speed;
+      const traveled = Math.hypot(cx - bullet.originX, cy - bullet.originY);
+      const streakLen = Math.min(54, Math.max(12, traveled));
+      const tailX = cx - ux * (bullet.width * 0.42);
+      const tailY = cy - uy * (bullet.width * 0.42);
+      const streakEndX = tailX - ux * streakLen;
+      const streakEndY = tailY - uy * streakLen;
+
+      // Sleek subtle golden-amber bullet tracer streak behind casing
+      ctx.save();
+      const tracerGrad = ctx.createLinearGradient(
+        tailX,
+        tailY,
+        streakEndX,
+        streakEndY,
+      );
+      tracerGrad.addColorStop(0, 'rgba(255, 232, 138, 0.78)');
+      tracerGrad.addColorStop(0.5, 'rgba(255, 178, 56, 0.36)');
+      tracerGrad.addColorStop(1, 'rgba(255, 140, 30, 0)');
+      ctx.strokeStyle = tracerGrad;
+      ctx.lineWidth = Math.max(2, bullet.height * 0.36);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(streakEndX, streakEndY);
+      ctx.stroke();
+
+      // Inner bright tracer core
+      ctx.strokeStyle = 'rgba(255, 250, 220, 0.55)';
+      ctx.lineWidth = Math.max(1, bullet.height * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(
+        tailX - ux * (streakLen * 0.55),
+        tailY - uy * (streakLen * 0.55),
+      );
+      ctx.stroke();
+      ctx.restore();
+
+      // Render horizontal pistol bullet facing direction of travel (asset points RIGHT / 3 o'clock)
       ctx.save();
       ctx.translate(cx, cy);
-      // Visual inspection: disc streaks trail to the right, so flip when moving right!
-      if (disc.vx > 0) ctx.scale(-1, 1);
+      if (bullet.vx < 0) ctx.scale(-1, 1);
       drawAsset(
         ctx,
-        discImg,
-        -disc.width / 2,
-        -disc.height / 2,
-        disc.width,
-        disc.height,
+        bulletImg,
+        -bullet.width / 2,
+        -bullet.height / 2,
+        bullet.width,
+        bullet.height,
         (c) => {
-          c.fillStyle = THEME.colors.cyanEnergy;
+          const halfW = bullet.width / 2;
+          const halfH = bullet.height / 2;
+          c.fillStyle = '#F2B830';
+          c.fillRect(-halfW, -halfH, bullet.width * 0.62, bullet.height);
+          c.fillStyle = '#D97B34';
           c.beginPath();
-          c.ellipse(0, 0, disc.width / 2, disc.height / 2, 0, 0, Math.PI * 2);
+          c.moveTo(halfW * 0.24, -halfH);
+          c.quadraticCurveTo(halfW, -halfH * 0.65, halfW, 0);
+          c.quadraticCurveTo(halfW, halfH * 0.65, halfW * 0.24, halfH);
+          c.closePath();
           c.fill();
         },
       );
       ctx.restore();
     }
 
-    // 9. Layer 7: Enemy Hazards (Fire Sparks & Rolling Boulders)
+    // 9. Layer 7: Enemy Hazards (Fire Sparks, Arcane Hex Orbs & Rolling Boulders)
     const sparkImg = assets['hazard_spark'];
     const boulderImg = assets['hazard_boulder'];
+    const hexOrbImg = assets['hazard_hex_orb'];
     for (const hz of sim.hazards) {
       const cx = hz.x + hz.width / 2;
       const cy = hz.y + hz.height / 2;
 
-      // High-contrast orange-red pulsing hazard outline/aura
+      // High-contrast pulsing hazard aura (violet-magenta for Hex Orb, fiery orange-gold for Sentinel)
       const pulseR = Math.max(
         0,
-        Math.max(hz.width, hz.height) * 0.62 + Math.sin(sim.elapsed * 16) * 3,
+        Math.max(hz.width, hz.height) * 0.64 + Math.sin(sim.elapsed * 16) * 3,
       );
       const threatGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, pulseR);
-      threatGlow.addColorStop(0, 'rgba(255, 210, 74, 0.55)');
-      threatGlow.addColorStop(0.65, 'rgba(255, 90, 38, 0.42)');
-      threatGlow.addColorStop(1, 'rgba(255, 90, 38, 0)');
+      if (hz.kind === 'hex_orb') {
+        threatGlow.addColorStop(0, 'rgba(250, 232, 255, 0.7)');
+        threatGlow.addColorStop(0.55, 'rgba(217, 70, 239, 0.5)');
+        threatGlow.addColorStop(1, 'rgba(147, 51, 234, 0)');
+      } else {
+        threatGlow.addColorStop(0, 'rgba(255, 210, 74, 0.55)');
+        threatGlow.addColorStop(0.65, 'rgba(255, 90, 38, 0.42)');
+        threatGlow.addColorStop(1, 'rgba(255, 90, 38, 0)');
+      }
       ctx.fillStyle = threatGlow;
       ctx.beginPath();
       ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
@@ -2797,6 +3776,23 @@ export default function App() {
             c.fillStyle = THEME.colors.emberOrange;
             c.beginPath();
             c.ellipse(0, 0, hz.width / 2, hz.height / 2, 0, 0, Math.PI * 2);
+            c.fill();
+          },
+        );
+      } else if (hz.kind === 'hex_orb') {
+        // Visual inspection: glowing orb head on LEFT, sparkling tail on RIGHT -> flip when moving RIGHT
+        if (hz.vx > 0) ctx.scale(-1, 1);
+        drawAsset(
+          ctx,
+          hexOrbImg,
+          -hz.width / 2,
+          -hz.height / 2,
+          hz.width,
+          hz.height,
+          (c) => {
+            c.fillStyle = '#D946EF';
+            c.beginPath();
+            c.arc(0, 0, Math.max(0, hz.height / 2), 0, Math.PI * 2);
             c.fill();
           },
         );
@@ -2927,7 +3923,7 @@ export default function App() {
 
   return (
     <div
-      className="fixed inset-0 overflow-hidden touch-none flex flex-col bg-[#1F1814] text-[#FFF8EB]"
+      className="fixed inset-0 w-full h-[100dvh] overflow-hidden touch-none bg-[#2498D6] text-[#FFF8EB]"
       style={{fontFamily: THEME.fonts.body}}>
       {/* Loading Splash */}
       {!assetsReady && (
@@ -2948,13 +3944,27 @@ export default function App() {
         volume={getConfig('defaultMusicVolume')}
       />
 
-      {/* COMPACT TOP HUD BAR (Zero overlap with gameplay canvas, fits 360px cleanly) */}
-      <header className="w-full max-w-full overflow-x-hidden flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 px-2 sm:px-3 py-1.5 bg-[#2A1E17] border-b-2 border-[#C78A47]/70 shadow-md shrink-0 z-20">
-        {/* Left & Center Readouts */}
+      {/* FULL-DEVICE-SCREEN EDGE-TO-EDGE 2D CANVAS (Zero letterboxing or borders) */}
+      <div className="absolute inset-0 w-full h-full overflow-hidden">
+        {assetsReady && (
+          <canvas ref={canvasRef} className="w-full h-full block" />
+        )}
+      </div>
+
+      {/* FLOATING TOP HUD OVERLAY DIRECTLY OVER THE LIVE CANVAS */}
+      <header
+        className="pointer-events-none absolute top-0 left-0 right-0 z-20 w-full max-w-full overflow-x-hidden flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1"
+        style={{
+          paddingTop: 'max(8px, env(safe-area-inset-top, 0px))',
+          paddingLeft: 'max(12px, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(12px, env(safe-area-inset-right, 0px))',
+          paddingBottom: '4px',
+        }}>
+        {/* Left & Center Translucent Live Stat Pills */}
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          {/* Hearts */}
+          {/* Hearts (Lives) */}
           <div
-            className="flex items-center gap-1 bg-[#1A120E]/85 border border-amber-500/35 rounded-full px-2 py-0.5 whitespace-nowrap"
+            className="flex items-center gap-1 bg-[#1A120E]/75 backdrop-blur-sm border border-amber-400/50 rounded-full px-2 py-1 shadow-md whitespace-nowrap"
             aria-label={`Hearts: ${hud.hearts} of ${hud.maxHearts}`}>
             {Array.from({length: hud.maxHearts}).map((_, idx) => (
               <img
@@ -2963,7 +3973,7 @@ export default function App() {
                 alt=""
                 className={`h-4 w-auto transition-all duration-200 ${
                   idx < hud.hearts
-                    ? 'opacity-100 scale-100'
+                    ? 'opacity-100 scale-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
                     : 'opacity-25 grayscale scale-90'
                 }`}
                 style={{aspectRatio: `${getConfig('assetHeartAspectRatio')}`}}
@@ -2971,45 +3981,61 @@ export default function App() {
             ))}
           </div>
 
-          {/* Score */}
-          <div className="flex items-center gap-1 bg-[#1A120E]/85 border border-amber-500/35 rounded-full px-2 py-0.5 text-[10px] sm:text-xs font-extrabold whitespace-nowrap">
-            <span className="text-amber-300/80 uppercase max-[400px]:hidden">
+          {/* Live Score */}
+          <div className="flex items-center gap-1 bg-[#1A120E]/75 backdrop-blur-sm border border-amber-400/50 rounded-full px-2 py-1 text-[10px] sm:text-xs font-extrabold shadow-md whitespace-nowrap">
+            <span className="text-amber-200/90 uppercase max-[480px]:hidden">
               Score
             </span>
-            <span className="text-amber-300 tabular-nums">
+            <span className="text-amber-300 tabular-nums drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
               {gameState.score}
             </span>
           </div>
 
           {/* Gems */}
-          <div className="flex items-center gap-1 bg-[#1A120E]/85 border border-cyan-400/35 rounded-full px-2 py-0.5 text-[10px] sm:text-xs font-extrabold whitespace-nowrap">
+          <div className="flex items-center gap-1 bg-[#1A120E]/75 backdrop-blur-sm border border-cyan-300/50 rounded-full px-2 py-1 text-[10px] sm:text-xs font-extrabold shadow-md whitespace-nowrap">
             <img
               src="assets/images/item_glowing_gem.png"
               alt=""
               className="h-3.5 w-auto"
               style={{aspectRatio: `${getConfig('assetGemAspectRatio')}`}}
             />
-            <span className="text-cyan-300 tabular-nums">{hud.gems}</span>
+            <span className="text-cyan-200 tabular-nums drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
+              {hud.gems}
+            </span>
           </div>
 
           {/* Distance */}
-          <div className="flex items-center gap-1 bg-[#1A120E]/85 border border-emerald-400/35 rounded-full px-2 py-0.5 text-[10px] sm:text-xs font-extrabold whitespace-nowrap">
-            <span className="text-emerald-300 tabular-nums">
+          <div className="flex items-center gap-1 bg-[#1A120E]/75 backdrop-blur-sm border border-emerald-300/50 rounded-full px-2 py-1 text-[10px] sm:text-xs font-extrabold shadow-md whitespace-nowrap">
+            <span className="text-emerald-200 tabular-nums drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
               {hud.distanceM}m
             </span>
           </div>
 
-          {/* Personal Best (compact on narrow viewports) */}
-          <div className="flex items-center gap-1 bg-[#1A120E]/85 border border-amber-300/30 rounded-full px-2 py-0.5 text-[10px] sm:text-xs font-bold whitespace-nowrap">
-            <Trophy size={11} className="text-amber-400 shrink-0" />
-            <span className="text-amber-200/80 max-[400px]:hidden">Best</span>
-            <span className="text-amber-100 tabular-nums">{hud.bestScore}</span>
+          {/* Best Score */}
+          <div className="flex items-center gap-1 bg-[#1A120E]/75 backdrop-blur-sm border border-amber-200/45 rounded-full px-2 py-1 text-[10px] sm:text-xs font-bold shadow-md whitespace-nowrap">
+            <Trophy size={12} className="text-amber-400 shrink-0" />
+            <span className="text-amber-100/85 max-[680px]:hidden">Best</span>
+            <span className="text-amber-100 tabular-nums drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
+              {hud.bestScore}
+            </span>
           </div>
         </div>
 
-        {/* Top-Right Controls: PWA Install (auto-hides in standalone) + Persistent Game Menu Button */}
-        <div className="shrink-0 flex items-center gap-1.5 mr-0.5">
-          <PWAInstallButton variant="header" />
+        {/* Top-Right Compact Mute & Pause/Settings Quick Controls */}
+        <div className="pointer-events-auto shrink-0 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleToggleQuickMute}
+            aria-label={isAudioMuted ? 'Unmute audio' : 'Mute audio'}
+            aria-pressed={isAudioMuted}
+            className="min-w-[42px] min-h-[42px] w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#1A120E]/80 backdrop-blur-sm border border-amber-300/55 text-[#FFF8EB] shadow-md hover:bg-[#2E2119]/90 active:scale-95 transition flex items-center justify-center">
+            {isAudioMuted ? (
+              <VolumeX size={18} className="text-red-300" />
+            ) : (
+              <Volume2 size={18} className="text-amber-300" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -3020,40 +4046,36 @@ export default function App() {
                 setIsSettingsOpen((prev) => !prev);
               }
             }}
-            aria-label="Game Menu"
-            className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-b from-amber-400 to-amber-600 text-[#1F1814] font-black text-xs border border-amber-200 shadow hover:brightness-110 active:scale-95 transition">
-            <Menu size={15} />
-            <span>Menu</span>
+            aria-label={
+              gameState.status === 'PLAYING'
+                ? 'Pause and Settings'
+                : 'Settings'
+            }
+            className="min-w-[42px] min-h-[42px] h-10 sm:h-11 px-2.5 sm:px-3 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-[#1F1814] font-black text-xs border border-amber-100 shadow-md hover:brightness-110 active:scale-95 transition flex items-center justify-center gap-1.5">
+            {gameState.status === 'PLAYING' ? (
+              <Pause size={17} />
+            ) : (
+              <Settings size={17} />
+            )}
+            <span className="hidden sm:inline">
+              {gameState.status === 'PLAYING' ? 'Pause' : 'Settings'}
+            </span>
           </button>
         </div>
       </header>
 
-      {/* PLAYABLE 16:9 LANDSCAPE CANVAS AREA */}
-      <div className="flex-1 w-full min-h-0 relative flex items-center justify-center bg-[#18120E] overflow-hidden">
-        {assetsReady && (
-          <canvas
-            ref={canvasRef}
-            width={canvasWidth}
-            height={canvasHeight}
-            style={{
-              aspectRatio: `${canvasWidth} / ${canvasHeight}`,
-              width: `min(100%, calc((100dvh - 48px) * ${canvasWidth} / ${canvasHeight}))`,
-            }}
-            className="h-auto max-w-full max-h-full block shadow-2xl"
-          />
-        )}
-
-        {/* Transient Zone Milestone Banner (auto-hides, non-blocking) */}
-        {hud.zoneBanner && gameState.status === 'PLAYING' && !isPortrait && (
-          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1 rounded-full bg-[#1F1814]/85 border-2 border-amber-400 shadow-lg">
-            <span
-              className="text-xs sm:text-sm font-black tracking-wider text-amber-300"
-              style={{fontFamily: THEME.fonts.display}}>
-              {hud.zoneBanner}
-            </span>
-          </div>
-        )}
-      </div>
+      {/* Transient Zone Milestone Banner (auto-hides, clear of floating top HUD) */}
+      {hud.zoneBanner && gameState.status === 'PLAYING' && !isPortrait && (
+        <div
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 px-4 py-1 rounded-full bg-[#1F1814]/85 backdrop-blur-sm border-2 border-amber-400 shadow-lg"
+          style={{top: 'calc(58px + env(safe-area-inset-top, 0px))'}}>
+          <span
+            className="text-xs sm:text-sm font-black tracking-wider text-amber-300"
+            style={{fontFamily: THEME.fonts.display}}>
+            {hud.zoneBanner}
+          </span>
+        </div>
+      )}
 
       {/* TWO-THUMB TOUCH CONTROLS (DOM Siblings outside canvas, gated on useTouchMode) */}
       {showTouchControls &&
@@ -3076,9 +4098,9 @@ export default function App() {
               <TapButton
                 touch={touchRef}
                 name="throw"
-                className="w-14 h-14 sm:w-16 sm:h-16 min-w-[48px] min-h-[48px] rounded-full border-2 border-cyan-200 bg-cyan-600/80 text-white text-[11px] font-black shadow-lg flex flex-col items-center justify-center shrink-0">
-                <Zap size={18} className="text-cyan-100" />
-                <span>DISC</span>
+                className="w-14 h-14 sm:w-16 sm:h-16 min-w-[48px] min-h-[48px] rounded-full border-2 border-orange-200 bg-orange-600/85 text-white text-[11px] font-black shadow-lg flex flex-col items-center justify-center shrink-0">
+                <Zap size={18} className="text-amber-100" />
+                <span>SHOOT</span>
               </TapButton>
               <HoldButton
                 touch={touchRef}
@@ -3111,8 +4133,8 @@ export default function App() {
               </h1>
 
               <p className="[@media(max-height:450px)]:hidden text-xs sm:text-sm text-[#E8D5BA] text-center line-clamp-2 leading-snug">
-                Leap shifting ruins, stomp foes, and hurl luminous energy discs
-                across an endless sunlit course.
+                Leap shifting ruins, stomp foes, and fire pistol bullets across
+                an endless sunlit course.
               </p>
 
               {/* Character Select Direct on Start Menu */}
@@ -3177,8 +4199,6 @@ export default function App() {
                   <span>How to Play</span>
                 </button>
               </div>
-
-              <PWAInstallButton variant="menu" />
             </div>
           </MenuOverlay>
         )}
@@ -3420,17 +4440,21 @@ export default function App() {
                 / Space, Gamepad A, or hold Right JUMP for higher arcs.
               </div>
               <div>
-                <span className="font-black text-cyan-300">Energy Disc:</span>{' '}
-                J / K / F / Shift, Gamepad X, or tap DISC to defeat foes and
-                shatter incoming fire sparks or boulders.
+                <span className="font-black text-amber-300">
+                  Pistol &amp; Aurora Kick:
+                </span>{' '}
+                J / K / F / Shift, Gamepad X, or tap SHOOT to defeat Beetles &amp;
+                Gale Ruin Wings (1 hit), take down Ember Sentinels &amp; Hex
+                Witches (3 hits), and clear sparks, boulders, or hex orbs. Press
+                E / L (Gamepad B) as Aurora to kick foes &amp; deflect spells!
               </div>
               <div>
                 <span className="font-black text-emerald-300">
-                  Platforms &amp; Gems:
+                  Platforms &amp; Stomps:
                 </span>{' '}
-                Ride levitating rune slabs, sprint across crumbling ledges
-                before they break, stomp foes from above, and collect glowing
-                gems for high scores!
+                Ride rune slabs, sprint across crumbling ledges, stomp ground or
+                flying foes from above (Aurora triggers a mid-air bounce kick),
+                and collect gems!
               </div>
             </div>
 
@@ -3613,8 +4637,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      <OfflineIndicator />
     </div>
   );
 }

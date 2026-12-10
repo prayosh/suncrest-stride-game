@@ -144,6 +144,18 @@ export const CONFIG = {
     label: 'Ember Sentinel Score',
     group: 'Rules',
   },
+  witchScoreValue: {
+    value: 200,
+    type: 'number',
+    label: 'Hex Witch Score',
+    group: 'Rules',
+  },
+  galeBatScoreValue: {
+    value: 150,
+    type: 'number',
+    label: 'Gale Ruin Wing Score',
+    group: 'Rules',
+  },
   boulderClearScore: {
     value: 50,
     type: 'number',
@@ -154,6 +166,12 @@ export const CONFIG = {
     value: 25,
     type: 'number',
     label: 'Spark Clear Score',
+    group: 'Rules',
+  },
+  hexOrbClearScore: {
+    value: 35,
+    type: 'number',
+    label: 'Hex Orb Clear Score',
     group: 'Rules',
   },
   pixelsPerMeter: {
@@ -175,21 +193,39 @@ export const CONFIG = {
     group: 'Rules',
   },
   discCooldown: {
-    value: 0.3,
+    value: 0.28,
     type: 'number',
-    label: 'Disc Throw Cooldown (s)',
+    label: 'Fire Cooldown (s)',
     group: 'Rules',
   },
   discSpeed: {
-    value: 860,
+    value: 920,
     type: 'number',
-    label: 'Energy Disc Speed',
+    label: 'Pistol Bullet Speed',
     group: 'Rules',
   },
   discLifetime: {
-    value: 1.25,
+    value: 1.2,
     type: 'number',
-    label: 'Energy Disc Range (s)',
+    label: 'Pistol Bullet Range (s)',
+    group: 'Rules',
+  },
+  sentinelMaxHp: {
+    value: 3,
+    type: 'number',
+    label: 'Ember Sentinel HP',
+    group: 'Rules',
+  },
+  witchMaxHp: {
+    value: 3,
+    type: 'number',
+    label: 'Hex Witch HP',
+    group: 'Rules',
+  },
+  auroraKickCooldown: {
+    value: 0.34,
+    type: 'number',
+    label: 'Aurora Kick Cooldown (s)',
     group: 'Rules',
   },
   crumbleDelay: {
@@ -214,6 +250,48 @@ export const CONFIG = {
     value: 2.35,
     type: 'number',
     label: 'Sentinel Attack Interval (s)',
+    group: 'Rules',
+  },
+  witchSpeed: {
+    value: 92,
+    type: 'number',
+    label: 'Hex Witch Walk Speed',
+    group: 'Rules',
+  },
+  witchWindupDuration: {
+    value: 0.85,
+    type: 'number',
+    label: 'Hex Witch Telegraph (s)',
+    group: 'Rules',
+  },
+  witchFireCooldown: {
+    value: 2.5,
+    type: 'number',
+    label: 'Hex Witch Attack Interval (s)',
+    group: 'Rules',
+  },
+  hexOrbSpeed: {
+    value: 295,
+    type: 'number',
+    label: 'Arcane Hex Orb Speed',
+    group: 'Rules',
+  },
+  galeBatFlySpeed: {
+    value: 140,
+    type: 'number',
+    label: 'Gale Ruin Wing Patrol Speed',
+    group: 'Rules',
+  },
+  galeBatTelegraphDuration: {
+    value: 0.45,
+    type: 'number',
+    label: 'Gale Ruin Wing Swoop Warning (s)',
+    group: 'Rules',
+  },
+  galeBatSwoopDuration: {
+    value: 1.15,
+    type: 'number',
+    label: 'Gale Ruin Wing Swoop Duration (s)',
     group: 'Rules',
   },
   beetleSpeed: {
@@ -552,22 +630,64 @@ export const CONFIG = {
     label: 'Sentinel Draw Height',
     group: 'ASSETS',
   },
-  assetEnergyDiscAspectRatio: {
-    value: 852 / 337,
+  assetWitchDrawWidth: {
+    value: 112,
     type: 'number',
-    label: 'Energy Disc Aspect Ratio',
+    label: 'Hex Witch Draw Width',
+    group: 'ASSETS',
+  },
+  assetWitchDrawHeight: {
+    value: 112,
+    type: 'number',
+    label: 'Hex Witch Draw Height',
+    group: 'ASSETS',
+  },
+  assetGaleBatDrawWidth: {
+    value: 96,
+    type: 'number',
+    label: 'Gale Ruin Wing Draw Width',
+    group: 'ASSETS',
+  },
+  assetGaleBatDrawHeight: {
+    value: 96,
+    type: 'number',
+    label: 'Gale Ruin Wing Draw Height',
+    group: 'ASSETS',
+  },
+  assetHexOrbAspectRatio: {
+    value: 611 / 428,
+    type: 'number',
+    label: 'Hex Orb Aspect Ratio',
+    group: 'ASSETS',
+  },
+  assetHexOrbHeight: {
+    value: 38,
+    type: 'number',
+    label: 'Hex Orb Draw Height',
+    group: 'ASSETS',
+  },
+  assetHexOrbWidth: {
+    value: Math.round(38 * (611 / 428)),
+    type: 'number',
+    label: 'Hex Orb Draw Width',
+    group: 'ASSETS',
+  },
+  assetEnergyDiscAspectRatio: {
+    value: 749 / 314,
+    type: 'number',
+    label: 'Pistol Bullet Aspect Ratio',
     group: 'ASSETS',
   },
   assetEnergyDiscHeight: {
-    value: 26,
+    value: 18,
     type: 'number',
-    label: 'Energy Disc Draw Height',
+    label: 'Pistol Bullet Draw Height',
     group: 'ASSETS',
   },
   assetEnergyDiscWidth: {
-    value: Math.round(26 * (852 / 337)),
+    value: Math.round(18 * (749 / 314)),
     type: 'number',
-    label: 'Energy Disc Draw Width',
+    label: 'Pistol Bullet Draw Width',
     group: 'ASSETS',
   },
   assetFireSparkAspectRatio: {
@@ -672,7 +792,7 @@ export function getConfig<K extends ConfigKey>(
 
 export const PRESETS = {};
 
-export type CharacterId = 'adventurer' | 'ranger';
+export type CharacterId = 'adventurer' | 'ranger' | 'aurora';
 
 export interface CharacterProfile {
   id: CharacterId;
@@ -690,7 +810,7 @@ export const CHARACTER_PROFILES: CharacterProfile[] = [
     id: 'adventurer',
     name: 'Suncrest Adventurer',
     shortName: 'Adventurer',
-    tagline: 'Cobalt Tunic & Teal Scarf',
+    tagline: 'Cobalt Tunic & Scarf',
     accentColor: '#2CE8F5',
     badgeBg: 'rgba(44, 232, 245, 0.16)',
     idleAssetKey: 'player_adventurer_idle',
@@ -700,11 +820,21 @@ export const CHARACTER_PROFILES: CharacterProfile[] = [
     id: 'ranger',
     name: 'Suncrest Ranger',
     shortName: 'Ranger',
-    tagline: 'Plum Tunic & Coral Scarf',
-    accentColor: '#FF7096',
-    badgeBg: 'rgba(255, 112, 150, 0.18)',
+    tagline: 'Coral Tunic & Bracer',
+    accentColor: '#FF6B57',
+    badgeBg: 'rgba(255, 107, 87, 0.18)',
     idleAssetKey: 'player_ranger_idle',
-    previewFrameIndex: 1,
+    previewFrameIndex: 0,
+  },
+  {
+    id: 'aurora',
+    name: 'Suncrest Aurora',
+    shortName: 'Aurora',
+    tagline: 'Rose Top & Kick Strike',
+    accentColor: '#FF7EB6',
+    badgeBg: 'rgba(255, 126, 182, 0.18)',
+    idleAssetKey: 'player_aurora_idle',
+    previewFrameIndex: 0,
   },
 ];
 
@@ -722,6 +852,16 @@ export const PLAYER_HITBOX = {
 export const SENTINEL_HITBOX = {
   width: 50,
   height: 80,
+};
+
+export const WITCH_HITBOX = {
+  width: 50,
+  height: 84,
+};
+
+export const GALE_BAT_HITBOX = {
+  width: 56,
+  height: 46,
 };
 
 export const BEETLE_HITBOX = {

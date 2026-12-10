@@ -86,7 +86,7 @@ function getActiveTvScope(): HTMLElement | null {
  * with `tv.tsx` (`useTvFocusRover`, `useTvModalStack`, and `TvScrollArea`).
  */
 export function useOverlayFocusNavigation(
-  containerRef: RefObject<HTMLElement | null>,
+  containerRef: RefObject<HTMLElement>,
   autoFocus = true,
 ): void {
   useEffect(() => {
@@ -189,7 +189,7 @@ export function useOverlayFocusNavigation(
  * close the dialog on `START` screens, while keeping `cancel` / `close`
  * fallback listeners for engines without `closedby`.
  */
-export function useModalDialog(dialogRef: RefObject<HTMLDialogElement | null>): void {
+export function useModalDialog(dialogRef: RefObject<HTMLDialogElement>): void {
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -475,7 +475,7 @@ const getPointerPosition = (
  * @returns A mutable ref containing the current input snapshot.
  */
 export const useInput = (
-  canvasRef: RefObject<HTMLCanvasElement | null>,
+  canvasRef: RefObject<HTMLCanvasElement>,
   enabled = true,
   logicalSize?: LogicalSize,
 ): MutableRefObject<InputSnapshot> => {
@@ -902,6 +902,39 @@ class GameAudio {
   }
 
   // INSERT_SFX_HERE
+  playGunshotBlast() {
+    const b = this.begin();
+    if (!b) return;
+    const v = this.vary();
+    this.blip(b, b.now, {
+      type: 'sine',
+      freq: 120 * v,
+      freqTo: 40 * v,
+      dur: 0.15,
+      gain: 0.2,
+    });
+    this.noiseBurst(b, b.now, {
+      dur: 0.08,
+      gain: 0.15,
+      from: 4000 * v,
+      to: 1000 * v,
+    });
+  }
+
+  playShieldBlock() {
+    const b = this.begin();
+    if (!b) return;
+    const v = this.vary();
+    this.blip(b, b.now, {
+      type: 'sine',
+      freq: 100 * v,
+      freqTo: 30 * v,
+      dur: 0.2,
+      gain: 0.2,
+    });
+    this.noiseBurst(b, b.now, {dur: 0.15, gain: 0.12, from: 500, to: 100});
+  }
+
   playRetroJump() {
     const b = this.begin();
     if (!b) return;

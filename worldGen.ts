@@ -1,7 +1,9 @@
 import {
   BEETLE_HITBOX,
+  GALE_BAT_HITBOX,
   getConfig,
   SENTINEL_HITBOX,
+  WITCH_HITBOX,
 } from './constants';
 import {SpriteAnimationState} from './SpriteRenderer';
 
@@ -31,7 +33,7 @@ export interface Platform {
   shakeOffsetY: number;
 }
 
-export type EnemyKind = 'beetle' | 'sentinel';
+export type EnemyKind = 'beetle' | 'sentinel' | 'witch' | 'gale_bat';
 
 export interface Enemy {
   id: number;
@@ -45,13 +47,32 @@ export interface Enemy {
   patrolMinX: number;
   patrolMaxX: number;
   alive: boolean;
+  hp: number;
+  maxHp: number;
   hurtTimer: number;
+  hitFlashTimer: number;
   walkBobPhase: number;
-  // Sentinel ranged state
-  aiState: 'idle' | 'charging' | 'cooldown' | 'hurt';
+  // Sentinel / Witch / Gale Bat AI state
+  aiState:
+    | 'idle'
+    | 'patrol'
+    | 'charging'
+    | 'casting'
+    | 'telegraph'
+    | 'diving'
+    | 'cooldown'
+    | 'hurt';
   stateTimer: number;
-  attackPattern: 'spark' | 'boulder';
+  attackPattern: 'spark' | 'boulder' | 'hex_orb';
   animState: SpriteAnimationState;
+  // Aerial flight / dive kinematics (used by gale_bat)
+  originY?: number;
+  swoopStartX?: number;
+  swoopStartY?: number;
+  swoopTargetX?: number;
+  swoopTargetY?: number;
+  swoopT?: number;
+  diveCooldown?: number;
 }
 
 export interface GemItem {
@@ -68,6 +89,8 @@ export interface EnergyDisc {
   id: number;
   x: number;
   y: number;
+  originX: number;
+  originY: number;
   width: number;
   height: number;
   vx: number;
@@ -76,9 +99,17 @@ export interface EnergyDisc {
   trailTimer: number;
 }
 
+export interface MuzzleFlash {
+  x: number;
+  y: number;
+  facingRight: boolean;
+  life: number;
+  maxLife: number;
+}
+
 export interface EnemyHazard {
   id: number;
-  kind: 'spark' | 'boulder';
+  kind: 'spark' | 'boulder' | 'hex_orb';
   x: number;
   y: number;
   width: number;
@@ -88,6 +119,8 @@ export interface EnemyHazard {
   rotation: number;
   life: number;
   grounded: boolean;
+  baseY?: number;
+  wavePhase?: number;
 }
 
 export interface Particle {
@@ -276,7 +309,10 @@ function addBeetleOnPlatform(world: WorldEntities, plat: Platform) {
     patrolMinX: minX,
     patrolMaxX: maxX,
     alive: true,
+    hp: 1,
+    maxHp: 1,
     hurtTimer: 0,
+    hitFlashTimer: 0,
     walkBobPhase: Math.random() * Math.PI * 2,
     aiState: 'idle',
     stateTimer: 0,
@@ -296,6 +332,7 @@ function addSentinelOnPlatform(
     plat.x + 16,
     plat.x + plat.width - SENTINEL_HITBOX.width - 16,
   );
+  const maxHp = Math.max(1, Math.round(getConfig('sentinelMaxHp')));
 
   world.enemies.push({
     id: world.gen.nextId++,
@@ -309,12 +346,96 @@ function addSentinelOnPlatform(
     patrolMinX: plat.x,
     patrolMaxX: plat.x + plat.width,
     alive: true,
+    hp: maxHp,
+    maxHp,
     hurtTimer: 0,
+    hitFlashTimer: 0,
     walkBobPhase: 0,
     aiState: 'idle',
     stateTimer: randRange(0.4, 1.1),
     attackPattern,
     animState: {currentAction: 'idle', currentFrame: 0, timer: 0},
+  });
+}
+
+function addWitchOnPlatform(
+  world: WorldEntities,
+  plat: Platform,
+  offsetRatio = 0.65,
+) {
+  if (plat.width < WITCH_HITBOX.width + 48) return;
+  const margin = 20;
+  const minX = plat.x + margin;
+  const maxX = Math.max(
+    minX,
+    plat.x + plat.width - WITCH_HITBOX.width - margin,
+  );
+  const spawnX = clampNum(
+    plat.x + plat.width * offsetRatio - WITCH_HITBOX.width / 2,
+    minX,
+    maxX,
+  );
+  const maxHp = Math.max(1, Math.round(getConfig('witchMaxHp')));
+  const speed = getConfig('witchSpeed');
+
+  world.enemies.push({
+    id: world.gen.nextId++,
+    kind: 'witch',
+    x: spawnX,
+    y: plat.y - WITCH_HITBOX.height,
+    width: WITCH_HITBOX.width,
+    height: WITCH_HITBOX.height,
+    vx: -speed,
+    facingRight: false,
+    patrolMinX: minX,
+    patrolMaxX: maxX,
+    alive: true,
+    hp: maxHp,
+    maxHp,
+    hurtTimer: 0,
+    hitFlashTimer: 0,
+    walkBobPhase: 0,
+    aiState: 'patrol',
+    stateTimer: randRange(0.55, 1.15),
+    attackPattern: 'hex_orb',
+    animState: {currentAction: 'walk', currentFrame: 0, timer: 0},
+  });
+}
+
+function addGaleBatInSky(
+  world: WorldEntities,
+  centerX: number,
+  hoverY: number,
+  patrolHalfWidth = 135,
+) {
+  const safeY = clampNum(hoverY, 170, 385);
+  const speed = getConfig('galeBatFlySpeed');
+  const minX = centerX - patrolHalfWidth;
+  const maxX = centerX + patrolHalfWidth;
+
+  world.enemies.push({
+    id: world.gen.nextId++,
+    kind: 'gale_bat',
+    x: centerX - GALE_BAT_HITBOX.width / 2,
+    y: safeY,
+    width: GALE_BAT_HITBOX.width,
+    height: GALE_BAT_HITBOX.height,
+    vx: -speed,
+    facingRight: false,
+    patrolMinX: minX,
+    patrolMaxX: maxX,
+    alive: true,
+    hp: 1,
+    maxHp: 1,
+    hurtTimer: 0,
+    hitFlashTimer: 0,
+    walkBobPhase: Math.random() * Math.PI * 2,
+    aiState: 'patrol',
+    stateTimer: 0,
+    attackPattern: 'spark',
+    animState: {currentAction: 'bird_fly', currentFrame: 0, timer: 0},
+    originY: safeY,
+    diveCooldown: randRange(0.35, 0.9),
   });
 }
 
@@ -336,7 +457,10 @@ function ensureMidgroundProps(world: WorldEntities, targetX: number) {
 /**
  * Seeds a brand-new procedural run with a safe, inviting opening courtyard.
  */
-export function createInitialWorld(difficultyTier = 0): WorldEntities {
+export function createInitialWorld(
+  difficultyTier = 0,
+  initialLookaheadX = 3600,
+): WorldEntities {
   const world: WorldEntities = {
     platforms: [],
     enemies: [],
@@ -378,8 +502,8 @@ export function createInitialWorld(difficultyTier = 0): WorldEntities {
   world.gen.lastGroundY = DEFAULT_GROUND_Y;
   world.gen.chunkCount = 1;
 
-  // Pre-populate ahead of initial viewport
-  extendWorldAhead(world, 2800, difficultyTier);
+  // Pre-populate comfortably ahead of wide landscape / ultrawide viewports
+  extendWorldAhead(world, Math.max(3600, initialLookaheadX), difficultyTier);
   return world;
 }
 
@@ -401,15 +525,22 @@ export function extendWorldAhead(
     // Gradually increase hazard & dynamic platform density with distance
     const diff = clampNum(difficultyTier + Math.floor(chunkIdx / 4), 0, 10);
 
-    // Choose a fresh chunk archetype (never repeat the same chunk twice in a row)
-    const availableTypes =
-      chunkIdx <= 2 ? [0, 1, 2] : [0, 1, 2, 3, 4, 5, 6];
-    let chunkType = availableTypes[randInt(0, availableTypes.length - 1)];
-    if (chunkType === world.gen.lastChunkType) {
-      chunkType =
-        availableTypes[
-          (availableTypes.indexOf(chunkType) + 1) % availableTypes.length
-        ];
+    // Choose a fresh chunk archetype (never repeat the same chunk twice in a row).
+    // Introduce Gale Ruin Wing right away on chunk 1 and Suncrest Hex Witch on chunk 2!
+    let chunkType: number;
+    if (chunkIdx === 1) {
+      chunkType = 0; // Sunlit Ruin Terrace + guaranteed aerial Gale Ruin Wing
+    } else if (chunkIdx === 2) {
+      chunkType = 7; // Arcane Witch Terrace — introduces Suncrest Hex Witch immediately!
+    } else {
+      const availableTypes = [0, 1, 2, 3, 4, 5, 6, 7];
+      chunkType = availableTypes[randInt(0, availableTypes.length - 1)];
+      if (chunkType === world.gen.lastChunkType) {
+        chunkType =
+          availableTypes[
+            (availableTypes.indexOf(chunkType) + 1) % availableTypes.length
+          ];
+      }
     }
     world.gen.lastChunkType = chunkType;
 
@@ -457,6 +588,11 @@ export function extendWorldAhead(
         width: upperW,
       });
       addGemArc(world, upperX + 36, upperX + upperW - 36, upperY - 40, 26, 3);
+
+      // Guaranteed Gale Ruin Wing overhead on chunk 1, and recurring on later terrace chunks
+      if (chunkIdx === 1 || Math.random() < 0.55) {
+        addGaleBatInSky(world, x + platW * 0.62, upperY - 125, 130);
+      }
 
       x += platW;
       y = nextY;
@@ -506,6 +642,15 @@ export function extendWorldAhead(
       if (diff >= 1 && Math.random() < 0.7) {
         addBeetleOnPlatform(world, landGround);
       }
+      // Aerial Gale Ruin Wing patrolling over the canyon mover
+      if (Math.random() < 0.65) {
+        addGaleBatInSky(
+          world,
+          moverCenterStart + movingW * 0.5,
+          moverY - 180,
+          140,
+        );
+      }
 
       x = landX + landW;
       y = landY;
@@ -543,13 +688,20 @@ export function extendWorldAhead(
         isGround: true,
       });
 
-      if (diff >= 2) {
-        addSentinelOnPlatform(
-          world,
-          landPlat,
-          Math.random() < 0.5 ? 'spark' : 'boulder',
-          0.72,
-        );
+      if (diff >= 1) {
+        if (Math.random() < 0.5) {
+          addWitchOnPlatform(world, landPlat, 0.72);
+        } else {
+          addSentinelOnPlatform(
+            world,
+            landPlat,
+            Math.random() < 0.5 ? 'spark' : 'boulder',
+            0.72,
+          );
+        }
+      }
+      if (Math.random() < 0.5) {
+        addGaleBatInSky(world, curX - landGap * 0.5, curY - 165, 130);
       }
 
       x = curX + landW;
@@ -637,12 +789,16 @@ export function extendWorldAhead(
       });
 
       addGemArc(world, highX + 40, highX + highW * 0.5, highY - 52, 24, 3);
-      addSentinelOnPlatform(
-        world,
-        highTerrace,
-        Math.random() < 0.5 ? 'boulder' : 'spark',
-        0.74,
-      );
+      if (Math.random() < 0.5) {
+        addWitchOnPlatform(world, highTerrace, 0.74);
+      } else {
+        addSentinelOnPlatform(
+          world,
+          highTerrace,
+          Math.random() < 0.5 ? 'boulder' : 'spark',
+          0.74,
+        );
+      }
 
       // Step-down back toward normal ground elevation on next chunk
       x = highX + highW;
@@ -701,9 +857,13 @@ export function extendWorldAhead(
       addGem(world, up2.x + up2.width * 0.35, up2.y - 42);
       addGem(world, up2.x + up2.width * 0.65, up2.y - 42);
 
+      if (Math.random() < 0.6) {
+        addGaleBatInSky(world, upCrumbleX + crumbleW * 0.5, upCrumbleY - 140, 145);
+      }
+
       x += lowW;
       y = lowY;
-    } else {
+    } else if (chunkType === 6) {
       // Chunk 6: Dynamic Canyon Combo — steady stepping stone + rolling boulder sentinel + gem fountain
       const gap1 = randRange(bounds.safeGapMin, bounds.safeGapMax * 0.85);
       x += gap1;
@@ -744,6 +904,63 @@ export function extendWorldAhead(
 
       x += endW;
       y = endY;
+    } else {
+      // Chunk 7: Arcane Witch Courtyard — patrolling Hex Witch + elevated gem ledge + Gale Ruin Wing
+      const gap = randRange(bounds.safeGapMin, bounds.safeGapMax * 0.8);
+      const nextY = clampNum(
+        y + randRange(-55, 55),
+        GROUND_MIN_Y,
+        GROUND_MAX_Y,
+      );
+      addGemArc(
+        world,
+        x + 14,
+        x + gap - 14,
+        Math.min(y, nextY) - 56,
+        50,
+        3,
+      );
+      x += gap;
+
+      const platW = Math.round(steadyTileW * randRange(2.6, 3.4));
+      const ground = addPlatform(world, {
+        kind: 'steady',
+        x,
+        y: nextY,
+        width: platW,
+        height: 240,
+        isGround: true,
+      });
+
+      // Patrolling Suncrest Hex Witch on the stone courtyard
+      addWitchOnPlatform(world, ground, 0.7);
+
+      // Optional upper bonus stone ledge for jumping over hex orbs
+      const ledgeW = Math.round(steadyTileW * 1.15);
+      const ledgeX = x + platW * 0.16;
+      const ledgeY = nextY - 112;
+      addPlatform(world, {
+        kind: 'steady',
+        x: ledgeX,
+        y: ledgeY,
+        width: ledgeW,
+      });
+      addGemArc(
+        world,
+        ledgeX + 28,
+        ledgeX + ledgeW - 28,
+        ledgeY - 42,
+        24,
+        3,
+      );
+
+      // Aerial Gale Ruin Wing patrolling above the courtyard exit
+      if (chunkIdx >= 3 || Math.random() < 0.7) {
+        addGaleBatInSky(world, x + platW * 0.78, ledgeY - 135, 135);
+      }
+
+      x += platW;
+      y = nextY;
     }
 
     world.gen.frontierX = x;
@@ -751,7 +968,8 @@ export function extendWorldAhead(
     world.gen.chunkCount += 1;
   }
 
-  ensureMidgroundProps(world, targetWorldX * 0.55 + 1400);
+  // Midground parallax factor is 0.36; keep plenty of arches ahead of ultrawide screens
+  ensureMidgroundProps(world, targetWorldX * 0.36 + 2400);
 }
 
 /**
@@ -762,6 +980,6 @@ export function pruneWorldBehind(world: WorldEntities, minKeepX: number) {
   world.enemies = world.enemies.filter((e) => e.x + e.width > minKeepX && (e.alive || e.hurtTimer > 0));
   world.gems = world.gems.filter((g) => !g.collected && g.x + g.width > minKeepX);
   world.midgroundProps = world.midgroundProps.filter(
-    (m) => m.worldX > minKeepX * 0.45 - 600,
+    (m) => m.worldX > minKeepX * 0.36 - 900,
   );
 }

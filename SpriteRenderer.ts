@@ -2,6 +2,7 @@ export interface SpriteActionConfig {
   imageUrl: string;
   totalFrames: number;
   startFrame?: number;
+  frames?: number[];
   frameWidth: number;
   frameHeight: number;
   fps: number;
@@ -30,7 +31,8 @@ export class SpriteRenderer {
   ): SpriteAnimationState {
     const config = this.configs[currentState.currentAction];
     if (!config) return currentState;
-    if (config.totalFrames <= 1) {
+    const frameCount = config.frames ? config.frames.length : config.totalFrames;
+    if (frameCount <= 1) {
       if (currentState.currentFrame === 0 && currentState.timer === 0) {
         return currentState;
       }
@@ -45,10 +47,10 @@ export class SpriteRenderer {
       const framesToAdvance = Math.floor(nextState.timer / frameDuration);
       nextState.timer %= frameDuration;
       const rawNext = nextState.currentFrame + framesToAdvance;
-      if (config.loop === false && rawNext >= config.totalFrames) {
-        nextState.currentFrame = config.totalFrames - 1;
+      if (config.loop === false && rawNext >= frameCount) {
+        nextState.currentFrame = frameCount - 1;
       } else {
-        nextState.currentFrame = rawNext % config.totalFrames;
+        nextState.currentFrame = rawNext % frameCount;
       }
     }
     return nextState;
@@ -77,12 +79,18 @@ export class SpriteRenderer {
       return;
     }
 
-    const framesPerRow = Math.max(1, Math.floor(img.naturalWidth / config.frameWidth));
+    const framesPerRow = Math.max(
+      1,
+      Math.floor(img.naturalWidth / config.frameWidth),
+    );
+    const frameCount = config.frames ? config.frames.length : config.totalFrames;
     const safeFrame = Math.max(
       0,
-      Math.min(config.totalFrames - 1, state.currentFrame),
+      Math.min(Math.max(0, frameCount - 1), state.currentFrame),
     );
-    const frameIndex = (config.startFrame ?? 0) + safeFrame;
+    const frameIndex = config.frames
+      ? (config.frames[safeFrame] ?? 0)
+      : (config.startFrame ?? 0) + safeFrame;
     const sourceX = (frameIndex % framesPerRow) * config.frameWidth;
     const sourceY = Math.floor(frameIndex / framesPerRow) * config.frameHeight;
 

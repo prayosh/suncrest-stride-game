@@ -36,8 +36,8 @@
     {
       "name": "discSpeed",
       "type": "number",
-      "label": "Energy Disc Speed",
-      "default": 860,
+      "label": "Pistol Bullet Speed",
+      "default": 920,
       "min": 560,
       "max": 1200,
       "step": 20
@@ -45,8 +45,8 @@
     {
       "name": "discCooldown",
       "type": "number",
-      "label": "Disc Throw Cooldown (s)",
-      "default": 0.3,
+      "label": "Fire Cooldown (s)",
+      "default": 0.28,
       "min": 0.15,
       "max": 0.7,
       "step": 0.05
@@ -75,8 +75,8 @@
     "playerMaxSpeedX": 430,
     "playerJumpForce": -760,
     "enableDoubleJump": false,
-    "discSpeed": 860,
-    "discCooldown": 0.3,
+    "discSpeed": 920,
+    "discCooldown": 0.28,
     "crumbleDelay": 0.55,
     "gemScoreValue": 50
   }
